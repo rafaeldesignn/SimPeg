@@ -1,0 +1,25 @@
+pub mod anak;
+pub mod auth;
+pub mod dosen;
+pub mod info_tambahan;
+pub mod jabatan_fungsional;
+pub mod karyawan;
+pub mod keluarga;
+pub mod kepangkatan;
+pub mod pendidikan;
+pub mod presensi;
+pub mod sk;
+pub mod stats;
+
+pub use anak::*;
+pub use auth::*;
+pub use dosen::*;
+pub use info_tambahan::*;
+pub use jabatan_fungsional::*;
+pub use karyawan::*;
+pub use keluarga::*;
+pub use kepangkatan::*;
+pub use pendidikan::*;
+pub use presensi::*;
+pub use sk::*;
+pub use stats::*;

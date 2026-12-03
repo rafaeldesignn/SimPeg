@@ -1,0 +1,27 @@
+# Logbook Pengembangan Sistem Informasi Kepegawaian (SimPeg) UPITRA
+
+- **Nama Aplikasi:** SimPeg UPITRA (Sistem Informasi Kepegawaian & Dosen)
+- **Teknologi:** Rust (Axum + SQLx), React + TypeScript + Tailwind CSS (Vite), PostgreSQL
+- **Periode Pengembangan:** 19 November 2026 – 3 Desember 2026
+
+---
+
+## Ringkasan Progres Harian (Logbook)
+
+| No | Tanggal | Tahap / Fokus Pekerjaan | Rincian Kegiatan & Fitur yang Dibangun | Hasil / Output Utama |
+| :-: | :--- | :--- | :--- | :--- |
+| 1 | 19 – 20 Nov 2026 | Inisiasi Proyek & Fondasi Database | Merancang skema database awal (`kepegawaian.sql`), skrip setup (`setup_db.bat`, `setup_db.ps1`), struktur model backend Rust (`karyawan`, `dosen`, `pendidikan`, `kepangkatan`, `jabatan_fungsional`, `keluarga`, `sk`, `stats`), serta fondasi antarmuka React + halaman panduan (`PanduanView.tsx`). | Arsitektur full-stack Rust + React + PostgreSQL berjalan untuk CRUD dasar kepegawaian. |
+| 2 | 23 Nov 2026 | Perluasan Struktur SDM & Modul Presensi | Menjalankan migrasi `01_upgrade_struktur.sql`: menambahkan jenjang pendidikan lengkap (`PAUD`–`S3`, validasi maksimal 8 gelar `S1`–`S3`), jenis SK lengkap (`SK_DOSEN`, `SK_MENGAJAR`, `SK_PENELITIAN`, `SK_PENGABDIAN`), data akte lahir pegawai & anak, surat/buku nikah, tautan riset (PDDIKTI, SINTA, Scopus), serta modul presensi harian target `08:00 WIB`. Menyiapkan skrip runner (`run_all.bat`, `run_docker.bat`). | Fitur presensi Clock In/Out dan profil riwayat kepegawaian lengkap tersedia. |
+| 3 | 24 – 25 Nov 2026 | Containerisasi & Sistem Login | Menyusun `docker-compose.yml` serta `Dockerfile` untuk backend dan frontend. Menambahkan autentikasi pengguna (`models/auth.rs`), halaman login (`LoginView.tsx`), serta identitas visual kampus UPITRA (`logo.png`, `favicon.png`). | Aplikasi memiliki gerbang login dan paket deployment Docker. |
+| 4 | 27 Nov 2026 | Perbaikan Presensi & Pembedaan Dashboard Admin vs Dosen | Memperbaiki alur `Clock Out` presensi. Membedakan tampilan dashboard antara **Admin** (monitoring pegawai yang sudah Clock In, tepat waktu, terlambat, dan belum hadir hari ini) dan **Dosen/Tendik** (ringkasan & aksi presensi mandiri). | Dashboard role-based untuk monitoring kehadiran real-time aktif. |
+| 5 | 30 Nov 2026 (Pagi) | Login Email `@upitra.ac.id` & Integrasi PDDikti | Menjalankan migrasi `02_dosen_email_login.sql` untuk membentuk email kampus `@upitra.ac.id` dan akun login seluruh 64 dosen. Menjalankan migrasi `03_pddikti_integration.sql` serta membangun `pddikti.rs` & `PddiktiView.tsx` untuk sinkronisasi massal PDDikti, status integrasi, dan ekspor dataset format **NeoFeeder (JSON & CSV)**. | Seluruh dosen dapat login menggunakan email `@upitra.ac.id` dan terhubung ke direktori PDDikti Kemdiktisaintek. |
+| 6 | 30 Nov 2026 (Siang) | Upgrade Platform Penuh (Migrasi 04 & Backend Baru) | Mengevaluasi kelengkapan database dan menjalankan migrasi `04_full_platform_upgrade.sql`: menambahkan `status_keaktifan`, tautan SINTA/Google Scholar/Scopus/ORCID/Garuda untuk 64 dosen, tabel `pengajuan_izin`, `pengaturan_voucher`, kolom voucher pada `presensi`, `user_sessions`, dan `audit_logs`. Membangun modul backend `security.rs` (SHA-256 salted + Bearer token + RBAC + audit log), `izin.rs`, `voucher.rs`, dan `upload.rs` (penyimpanan file PDF/gambar). | Infrastruktur backend keamanan, upload berkas fisik, izin/cuti, dan voucher makan selesai ditulis. |
+| 7 | 1 Des 2026 | Penyelesaian Backend, Frontend UI Baru & Uji E2E | Menyelesaikan penyesuaian `karyawan.rs`, `references.rs`, `config.rs`, dan kompilasi backend (`cargo build`). Memperbarui `api.ts` dan seluruh komponen React dengan autentikasi Bearer token serta membangun UI `IzinCutiView`, `VoucherMakanView`, `KeamananAuditView`, `ChangePasswordModal`, dan `FileUploadField`. Menjalankan build produksi frontend (`tsc && vite build`) serta pengujian end-to-end (migrasi hash 65 akun, proteksi RBAC 401, login Admin/Dosen, upload & akses PDF, approval izin, perhitungan voucher Rp 25.000 untuk hadir `≤ 08:00 WIB`, ganti sandi, dan audit log). | Seluruh fitur terintegrasi penuh, lulus build & uji API end-to-end, serta berjalan di port `5000` dan `5173`. |
+| 8 | 3 Des 2026 | Finalisasi Akses Server, Dokumentasi & Presentasi | Memastikan layanan backend dan frontend tetap aktif setelah restart sistem, memverifikasi endpoint `/api/health` dan proxy Vite, menyusun penjelasan teknis alur integrasi PDDikti untuk dosen, serta menyusun logbook pengembangan pribadi. | Aplikasi siap didemokan dan dokumentasi logbook selesai. |
+
+---
+
+## Ringkasan Arsitektur Akhir yang Sudah Terpasang
+- **Database PostgreSQL (`kepegawaian`):** 4 file migrasi terstruktur mencakup data karyawan/dosen (64 dosen), pendidikan (PAUD–S3), kepangkatan, jabatan fungsional, keluarga & anak, SK, presensi + voucher makan harian, pengajuan izin/cuti, sesi login, dan audit log.
+- **Backend Rust (`simpeg-backend`):** API RESTful berbasis Axum dengan autentikasi Bearer Session Token (`user_sessions`), password hashing SHA-256 salted (`5000` iterasi), RBAC (`AuthUser`/`AdminUser`), upload dokumen fisik (`/api/upload` & `/uploads/...`), integrasi PDDikti/Riset + ekspor NeoFeeder.
+- **Frontend React + TypeScript + Tailwind:** Portal multi-role (Admin, Dosen, Tendik) dengan Dashboard monitoring, Presensi Clock In/Out real-time, Izin & Cuti, Voucher Makan Harian & Rekap Bulanan, Direktori Pegawai/Dosen + upload berkas PDF, Arsip SK, Publikasi & Riset, Integrasi PDDikti, serta Keamanan Akun & Audit Log.

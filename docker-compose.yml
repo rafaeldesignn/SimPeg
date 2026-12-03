@@ -1,0 +1,53 @@
+services:
+  # 1. Database Service (PostgreSQL)
+  postgres:
+    image: postgres:16-alpine
+    container_name: simpeg-postgres
+    restart: always
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: Rafael.upitra1
+      POSTGRES_DB: kepegawaian
+    ports:
+      - "5434:5432"
+    volumes:
+      - simpeg_pgdata:/var/lib/postgresql/data
+      # Otomatis mengimpor schema & data kepegawaian saat container pertama dibuat
+      - ./database/kepegawaian.sql:/docker-entrypoint-initdb.d/01-kepegawaian.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d kepegawaian"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # 2. Backend Service (Rust Axum)
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: simpeg-backend
+    restart: always
+    environment:
+      HOST: 0.0.0.0
+      PORT: 5000
+      DATABASE_URL: postgres://postgres:Rafael.upitra1@postgres:5432/kepegawaian
+    ports:
+      - "5000:5000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # 3. Frontend Service (React + Nginx)
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: simpeg-frontend
+    restart: always
+    ports:
+      - "5173:80"
+    depends_on:
+      - backend
+
+volumes:
+  simpeg_pgdata:
