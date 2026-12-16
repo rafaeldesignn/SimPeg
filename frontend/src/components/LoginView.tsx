@@ -2,12 +2,8 @@ import React, { useState } from 'react';
 import {
   Lock,
   User,
-  ShieldCheck,
   ArrowRight,
-  GraduationCap,
   AlertCircle,
-  Clock,
-  Sparkles,
 } from 'lucide-react';
 import { UserProfile } from '../types';
 import * as api from '../services/api';
@@ -58,44 +54,34 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
         
         {/* Left Side: Brand Panel (Col 5) */}
         <div className="md:col-span-5 bg-gradient-to-br from-blue-900 via-blue-800 to-slate-900 p-8 sm:p-10 text-white flex flex-col justify-between relative overflow-hidden">
-          {/* Subtle grid pattern */}
+          {/* Subtle grid pattern & ambient accent */}
           <div className="absolute inset-0 bg-[linear-gradient(to_right,#ffffff0a_1px,transparent_1px),linear-gradient(to_bottom,#ffffff0a_1px,transparent_1px)] bg-[size:24px_24px] pointer-events-none"></div>
+          <div className="absolute -top-16 -right-16 w-48 h-48 rounded-full bg-blue-400/20 blur-2xl pointer-events-none"></div>
+          <div className="absolute -bottom-16 -left-16 w-48 h-48 rounded-full bg-indigo-400/20 blur-2xl pointer-events-none"></div>
 
-          <div className="relative z-10 space-y-6">
+          {/* Centered Brand Content */}
+          <div className="relative z-10 flex-1 flex flex-col items-center justify-center text-center space-y-5 py-6">
             {/* Logo UPITRA */}
-            <div className="w-16 h-16 rounded-2xl bg-white p-2.5 flex items-center justify-center shadow-lg shadow-black/20">
+            <div className="w-20 h-20 rounded-2xl bg-white p-3 flex items-center justify-center shadow-xl shadow-black/25 ring-4 ring-white/15">
               <img src="/logo.png" alt="Logo UPITRA" className="w-full h-full object-contain" />
             </div>
 
-            {/* Simpeg dan Sistem Kepegawaian (Ringkas & Jelas) */}
-            <div className="space-y-1">
+            {/* Simpeg & Sistem Informasi Kepegawaian */}
+            <div className="space-y-1.5">
               <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-white">
                 SIMPEG
               </h1>
-              <p className="text-sm font-medium text-blue-200">
-                Sistem Kepegawaian
+              <p className="text-sm font-semibold text-blue-100">
+                Sistem Informasi Kepegawaian
               </p>
-            </div>
-
-            {/* Fitur Utama Singkat */}
-            <div className="space-y-3 pt-3 border-t border-white/10">
-              <div className="flex items-center space-x-3 text-xs text-blue-100">
-                <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
-                <span>Hak Akses: Admin & Dosen</span>
-              </div>
-              <div className="flex items-center space-x-3 text-xs text-blue-100">
-                <Clock className="w-4 h-4 text-amber-300 shrink-0" />
-                <span>Presensi Kehadiran 08:00 WIB</span>
-              </div>
-              <div className="flex items-center space-x-3 text-xs text-blue-100">
-                <GraduationCap className="w-4 h-4 text-blue-300 shrink-0" />
-                <span>Batas Maksimal 8 Gelar S1–S3</span>
-              </div>
+              <p className="text-xs text-blue-200/80 pt-1">
+                Universitas Pignatelli Triputra
+              </p>
             </div>
           </div>
 
           {/* Footer note */}
-          <div className="relative z-10 pt-8 mt-6 border-t border-white/10 text-[11px] text-blue-200/80 flex items-center justify-between">
+          <div className="relative z-10 pt-5 border-t border-white/15 text-[11px] text-blue-200/80 flex items-center justify-between">
             <span>UPITRA © 2026</span>
             <span className="font-mono text-emerald-300 text-[10px]">v1.0 Stable</span>
           </div>

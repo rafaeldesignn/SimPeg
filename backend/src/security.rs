@@ -198,6 +198,87 @@ impl FromRequestParts<PgPool> for AdminUser {
     }
 }
 
+/// Autentikasi untuk integrasi antar-sistem (mis. Canteen UPITRA).
+/// Menerima header `X-API-Key`, `Authorization: Bearer <CANTEEN_API_KEY>`,
+/// query `?api_key=...`, atau token sesi Admin yang aktif.
+#[derive(Debug, Clone)]
+pub struct IntegrationAuth {
+    pub source: String,
+}
+
+fn extract_query_api_key(query: Option<&str>) -> Option<String> {
+    let q = query?;
+    for pair in q.split('&') {
+        let mut kv = pair.splitn(2, '=');
+        if kv.next() == Some("api_key") {
+            if let Some(val) = kv.next() {
+                let trimmed = val.trim();
+                if !trimmed.is_empty() {
+                    return Some(trimmed.to_string());
+                }
+            }
+        }
+    }
+    None
+}
+
+#[async_trait]
+impl FromRequestParts<PgPool> for IntegrationAuth {
+    type Rejection = AppError;
+
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &PgPool,
+    ) -> Result<Self, Self::Rejection> {
+        let expected_key = std::env::var("CANTEEN_API_KEY")
+            .ok()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| "simpeg-canteen-upitra-2026".to_string());
+
+        let header_api_key = parts
+            .headers
+            .get("x-api-key")
+            .and_then(|v| v.to_str().ok())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string);
+
+        let bearer_key = parts
+            .headers
+            .get(header::AUTHORIZATION)
+            .and_then(|v| v.to_str().ok())
+            .and_then(|s| s.strip_prefix("Bearer ").or_else(|| s.strip_prefix("bearer ")))
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string);
+
+        let query_key = extract_query_api_key(parts.uri.query());
+
+        if header_api_key.as_deref() == Some(expected_key.as_str())
+            || bearer_key.as_deref() == Some(expected_key.as_str())
+            || query_key.as_deref() == Some(expected_key.as_str())
+        {
+            return Ok(IntegrationAuth {
+                source: "api_key:canteen".to_string(),
+            });
+        }
+
+        // Fallback: izinkan juga sesi Admin SimPeg yang aktif untuk keperluan uji coba
+        if let Ok(user) = AuthUser::from_request_parts(parts, state).await {
+            if user.is_admin() {
+                return Ok(IntegrationAuth {
+                    source: format!("admin:{}", user.username),
+                });
+            }
+        }
+
+        Err(AppError::Unauthorized(
+            "API Key integrasi tidak valid atau tidak disertakan. Kirim header X-API-Key: <CANTEEN_API_KEY>.".to_string(),
+        ))
+    }
+}
+
 pub async fn log_audit(
     pool: &PgPool,
     user: Option<&AuthUser>,

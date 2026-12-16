@@ -1,4 +1,5 @@
 pub mod auth;
+pub mod integration;
 pub mod izin;
 pub mod karyawan;
 pub mod pddikti;
@@ -99,5 +100,11 @@ pub fn create_router(pool: PgPool) -> Router {
         )
         // Keamanan & Audit Log (Admin)
         .route("/api/audit-logs", get(auth::list_audit_logs))
+        // Integrasi Eksternal -> Web Voucher Kantin (Canteen UPITRA)
+        .route("/api/integration/canteen/ping", get(integration::canteen_ping))
+        .route("/api/integration/canteen/pegawai", get(integration::canteen_list_pegawai))
+        .route("/api/integration/canteen/pegawai/lookup", get(integration::canteen_lookup_pegawai))
+        .route("/api/integration/canteen/voucher-harian", get(integration::canteen_voucher_harian))
+        .route("/api/integration/canteen/voucher-rekap", get(integration::canteen_voucher_rekap))
         .with_state(pool)
 }
