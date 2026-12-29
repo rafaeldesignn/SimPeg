@@ -7,7 +7,7 @@ use axum::{
     response::IntoResponse,
     Json,
 };
-use chrono::{Datelike, Local, NaiveDate, NaiveTime};
+use chrono::{Datelike, Duration, Local, NaiveDate, NaiveTime};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sqlx::{PgPool, Row};
@@ -52,18 +52,39 @@ pub struct VoucherHarianItem {
     pub alasan_voucher: String,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, Clone)]
+pub struct VoucherTanggalDetail {
+    pub tanggal: NaiveDate,
+    pub jam_masuk: Option<NaiveTime>,
+    pub nominal_voucher: i32,
+    pub keterangan: Option<String>,
+}
+
+#[derive(Debug, Serialize, Clone)]
 pub struct VoucherRekapItem {
     pub karyawan_id: i32,
     pub nama_pegawai: String,
     pub nidn: Option<String>,
     pub nik: Option<String>,
     pub tipe_karyawan: String,
+    pub fakultas: String,
+    pub prodi: Option<String>,
     pub jumlah_tepat_waktu: i64,
     pub jumlah_terlambat: i64,
     pub jumlah_izin_sakit: i64,
     pub total_voucher: i64,
     pub total_nominal: i64,
+    pub riwayat_voucher: Vec<VoucherTanggalDetail>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct FakultasVoucherGroup {
+    pub fakultas: String,
+    pub total_pegawai: usize,
+    pub jumlah_pemakai_voucher: usize,
+    pub total_voucher: i64,
+    pub total_nominal: i64,
+    pub items: Vec<VoucherRekapItem>,
 }
 
 pub async fn get_voucher_config_row(pool: &PgPool) -> Result<(i32, NaiveTime, bool), sqlx::Error> {
@@ -82,6 +103,25 @@ pub async fn get_voucher_config_row(pool: &PgPool) -> Result<(i32, NaiveTime, bo
     } else {
         Ok((5000, NaiveTime::from_hms_opt(8, 0, 0).unwrap(), true))
     }
+}
+
+pub fn current_week_bounds(reference_date: NaiveDate) -> (NaiveDate, NaiveDate) {
+    let offset = reference_date.weekday().num_days_from_monday() as i64;
+    let week_start = reference_date - Duration::days(offset);
+    let week_end = week_start + Duration::days(6);
+    (week_start, week_end)
+}
+
+/// Menghapus otomatis data presensi/voucher pekan-pekan sebelumnya
+/// agar database tetap ringan dan tidak menumpuk.
+pub async fn cleanup_old_weekly_presensi(pool: &PgPool) -> Result<u64, sqlx::Error> {
+    let today = Local::now().date_naive();
+    let (week_start, _) = current_week_bounds(today);
+    let res = sqlx::query("DELETE FROM presensi WHERE tanggal < $1")
+        .bind(week_start)
+        .execute(pool)
+        .await?;
+    Ok(res.rows_affected())
 }
 
 pub async fn get_voucher_harian(
@@ -197,13 +237,28 @@ pub async fn get_voucher_harian(
 pub async fn get_voucher_rekap(
     State(pool): State<PgPool>,
     auth: AuthUser,
-    Query(params): Query<VoucherRekapQuery>,
+    Query(_params): Query<VoucherRekapQuery>,
 ) -> Result<impl IntoResponse, AppError> {
     let today = Local::now().date_naive();
-    let bulan = params.bulan.unwrap_or(today.month());
-    let tahun = params.tahun.unwrap_or(today.year());
+    let (week_start, week_end) = current_week_bounds(today);
+
+    // Bersihkan data minggu-minggu sebelumnya agar tabel presensi tetap ringan
+    if let Ok(deleted) = cleanup_old_weekly_presensi(&pool).await {
+        if deleted > 0 {
+            tracing::info!(
+                "Pembersihan mingguan presensi: {} baris sebelum {} dihapus.",
+                deleted,
+                week_start
+            );
+        }
+    }
 
     let (nominal_per_hari, jam_batas, aktif) = get_voucher_config_row(&pool).await?;
+    let target_karyawan_id = if auth.is_admin() {
+        None
+    } else {
+        Some(auth.karyawan_id.unwrap_or(-1))
+    };
 
     let rows = sqlx::query(
         r#"
@@ -219,6 +274,8 @@ pub async fn get_voucher_rekap(
             k.nidn,
             k.nik,
             k.tipe_karyawan::text AS tipe_karyawan,
+            COALESCE(NULLIF(TRIM(k.fakultas), ''), 'Unit Umum / Lainnya') AS fakultas,
+            NULLIF(TRIM(k.prodi), '') AS prodi,
             COUNT(CASE WHEN p.status = 'HADIR' THEN 1 END)::bigint AS jumlah_tepat_waktu,
             COUNT(CASE WHEN p.status = 'TERLAMBAT' THEN 1 END)::bigint AS jumlah_terlambat,
             COUNT(CASE WHEN p.status IN ('IZIN', 'SAKIT') THEN 1 END)::bigint AS jumlah_izin_sakit,
@@ -227,34 +284,117 @@ pub async fn get_voucher_rekap(
         FROM karyawan k
         LEFT JOIN presensi p
             ON p.karyawan_id = k.id
-           AND EXTRACT(MONTH FROM p.tanggal)::int = $1
-           AND EXTRACT(YEAR FROM p.tanggal)::int = $2
+           AND p.tanggal BETWEEN $1 AND $2
         WHERE ($3::int IS NULL OR k.id = $3)
-        GROUP BY k.id, k.gelar_depan, k.nama_depan, k.nama_tengah, k.nama_belakang, k.gelar_belakang, k.nidn, k.nik, k.tipe_karyawan
-        ORDER BY total_voucher DESC, k.id ASC
+        GROUP BY k.id, k.gelar_depan, k.nama_depan, k.nama_tengah, k.nama_belakang, k.gelar_belakang, k.nidn, k.nik, k.tipe_karyawan, k.fakultas, k.prodi
+        ORDER BY total_voucher DESC, nama_pegawai ASC, k.id ASC
         "#,
     )
-    .bind(bulan as i32)
-    .bind(tahun)
-    .bind(if auth.is_admin() { None } else { Some(auth.karyawan_id.unwrap_or(-1)) })
+    .bind(week_start)
+    .bind(week_end)
+    .bind(target_karyawan_id)
     .fetch_all(&pool)
     .await?;
 
+    let detail_rows = sqlx::query(
+        r#"
+        SELECT karyawan_id, tanggal, jam_masuk, nominal_voucher, keterangan
+        FROM presensi
+        WHERE dapat_voucher = true
+          AND tanggal BETWEEN $1 AND $2
+          AND ($3::int IS NULL OR karyawan_id = $3)
+        ORDER BY tanggal DESC, jam_masuk ASC
+        "#,
+    )
+    .bind(week_start)
+    .bind(week_end)
+    .bind(target_karyawan_id)
+    .fetch_all(&pool)
+    .await?;
+
+    let mut riwayat_map: std::collections::HashMap<i32, Vec<VoucherTanggalDetail>> =
+        std::collections::HashMap::new();
+    for dr in detail_rows {
+        let kid: i32 = dr.get("karyawan_id");
+        riwayat_map.entry(kid).or_default().push(VoucherTanggalDetail {
+            tanggal: dr.get("tanggal"),
+            jam_masuk: dr.get("jam_masuk"),
+            nominal_voucher: dr.get("nominal_voucher"),
+            keterangan: dr.get("keterangan"),
+        });
+    }
+
     let items: Vec<VoucherRekapItem> = rows
         .into_iter()
-        .map(|r| VoucherRekapItem {
-            karyawan_id: r.get("karyawan_id"),
-            nama_pegawai: r.get("nama_pegawai"),
-            nidn: r.get("nidn"),
-            nik: r.get("nik"),
-            tipe_karyawan: r.get("tipe_karyawan"),
-            jumlah_tepat_waktu: r.get("jumlah_tepat_waktu"),
-            jumlah_terlambat: r.get("jumlah_terlambat"),
-            jumlah_izin_sakit: r.get("jumlah_izin_sakit"),
-            total_voucher: r.get("total_voucher"),
-            total_nominal: r.get("total_nominal"),
+        .map(|r| {
+            let karyawan_id: i32 = r.get("karyawan_id");
+            let riwayat_voucher = riwayat_map.remove(&karyawan_id).unwrap_or_default();
+            VoucherRekapItem {
+                karyawan_id,
+                nama_pegawai: r.get("nama_pegawai"),
+                nidn: r.get("nidn"),
+                nik: r.get("nik"),
+                tipe_karyawan: r.get("tipe_karyawan"),
+                fakultas: r.get("fakultas"),
+                prodi: r.get("prodi"),
+                jumlah_tepat_waktu: r.get("jumlah_tepat_waktu"),
+                jumlah_terlambat: r.get("jumlah_terlambat"),
+                jumlah_izin_sakit: r.get("jumlah_izin_sakit"),
+                total_voucher: r.get("total_voucher"),
+                total_nominal: r.get("total_nominal"),
+                riwayat_voucher,
+            }
         })
         .collect();
+
+    let mut group_map: std::collections::BTreeMap<String, Vec<VoucherRekapItem>> =
+        std::collections::BTreeMap::new();
+    for item in &items {
+        group_map
+            .entry(item.fakultas.clone())
+            .or_default()
+            .push(item.clone());
+    }
+
+    let priority_order = [
+        "Fakultas Sains dan Teknologi (FST)",
+        "Fakultas Ekonomika dan Bisnis (FEB)",
+        "Fakultas Sosial dan Humaniora (FSH)",
+        "Fakultas Kesehatan (FKES)",
+        "MKDU / Mata Kuliah Umum",
+    ];
+
+    let mut fakultas_groups: Vec<FakultasVoucherGroup> = Vec::new();
+    for name in priority_order {
+        if let Some(group_items) = group_map.remove(name) {
+            let total_pegawai = group_items.len();
+            let jumlah_pemakai_voucher = group_items.iter().filter(|i| i.total_voucher > 0).count();
+            let total_voucher: i64 = group_items.iter().map(|i| i.total_voucher).sum();
+            let total_nominal: i64 = group_items.iter().map(|i| i.total_nominal).sum();
+            fakultas_groups.push(FakultasVoucherGroup {
+                fakultas: name.to_string(),
+                total_pegawai,
+                jumlah_pemakai_voucher,
+                total_voucher,
+                total_nominal,
+                items: group_items,
+            });
+        }
+    }
+    for (name, group_items) in group_map {
+        let total_pegawai = group_items.len();
+        let jumlah_pemakai_voucher = group_items.iter().filter(|i| i.total_voucher > 0).count();
+        let total_voucher: i64 = group_items.iter().map(|i| i.total_voucher).sum();
+        let total_nominal: i64 = group_items.iter().map(|i| i.total_nominal).sum();
+        fakultas_groups.push(FakultasVoucherGroup {
+            fakultas: name,
+            total_pegawai,
+            jumlah_pemakai_voucher,
+            total_voucher,
+            total_nominal,
+            items: group_items,
+        });
+    }
 
     let grand_total_voucher: i64 = items.iter().map(|i| i.total_voucher).sum();
     let grand_total_nominal: i64 = items.iter().map(|i| i.total_nominal).sum();
@@ -262,8 +402,10 @@ pub async fn get_voucher_rekap(
     Ok(Json(json!({
         "success": true,
         "data": {
-            "bulan": bulan,
-            "tahun": tahun,
+            "bulan": today.month(),
+            "tahun": today.year(),
+            "week_start": week_start,
+            "week_end": week_end,
             "config": VoucherConfig {
                 nominal_per_hari,
                 jam_batas_masuk: jam_batas.format("%H:%M:%S").to_string(),
@@ -271,6 +413,7 @@ pub async fn get_voucher_rekap(
             },
             "grand_total_voucher": grand_total_voucher,
             "grand_total_nominal": grand_total_nominal,
+            "fakultas_groups": fakultas_groups,
             "items": items
         }
     })))

@@ -1,6 +1,57 @@
 use chrono::NaiveDate;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use sqlx::FromRow;
+
+/// Deserializer opsional untuk tanggal agar string kosong `""` dianggap `None` (bukan error 422).
+pub fn deserialize_empty_date<'de, D>(deserializer: D) -> Result<Option<NaiveDate>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let opt = Option::<String>::deserialize(deserializer)?;
+    match opt {
+        None => Ok(None),
+        Some(s) => {
+            let trimmed = s.trim();
+            if trimmed.is_empty() {
+                Ok(None)
+            } else {
+                NaiveDate::parse_from_str(trimmed, "%Y-%m-%d")
+                    .map(Some)
+                    .map_err(serde::de::Error::custom)
+            }
+        }
+    }
+}
+
+/// Deserializer opsional untuk angka kecil agar string kosong `""` dianggap `None`.
+fn deserialize_empty_i16<'de, D>(deserializer: D) -> Result<Option<i16>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum NumOrStr {
+        Num(i16),
+        Str(String),
+    }
+
+    let opt = Option::<NumOrStr>::deserialize(deserializer)?;
+    match opt {
+        None => Ok(None),
+        Some(NumOrStr::Num(n)) => Ok(Some(n)),
+        Some(NumOrStr::Str(s)) => {
+            let trimmed = s.trim();
+            if trimmed.is_empty() {
+                Ok(None)
+            } else {
+                trimmed
+                    .parse::<i16>()
+                    .map(Some)
+                    .map_err(serde::de::Error::custom)
+            }
+        }
+    }
+}
 
 #[derive(Debug, Serialize, Deserialize, FromRow, Clone)]
 pub struct Karyawan {
@@ -12,11 +63,13 @@ pub struct Karyawan {
     pub gelar_depan: Option<String>,
     pub gelar_belakang: Option<String>,
     pub nik: Option<String>,
+    #[serde(default, deserialize_with = "deserialize_empty_date")]
     pub tanggal_masuk: Option<NaiveDate>,
     pub nidn: Option<String>,
     pub foto: Option<String>,
     pub jenis_kelamin: Option<String>,
     pub tempat_lahir: Option<String>,
+    #[serde(default, deserialize_with = "deserialize_empty_date")]
     pub tanggal_lahir: Option<NaiveDate>,
     pub alamat: Option<String>,
     pub kota: Option<String>,
@@ -81,6 +134,8 @@ pub struct KaryawanSummary {
     pub jenis_kelamin: Option<String>,
     pub email_upitra: Option<String>,
     pub no_hp: Option<String>,
+    pub fakultas: Option<String>,
+    pub prodi: Option<String>,
     // Data Dosen terkait (jika ada)
     pub dosen_id: Option<i32>,
     pub jabatan_akademik: Option<String>,
@@ -101,11 +156,13 @@ pub struct CreateKaryawanRequest {
     pub gelar_depan: Option<String>,
     pub gelar_belakang: Option<String>,
     pub nik: Option<String>,
+    #[serde(default, deserialize_with = "deserialize_empty_date")]
     pub tanggal_masuk: Option<NaiveDate>,
     pub nidn: Option<String>,
     pub foto: Option<String>,
     pub jenis_kelamin: Option<String>,
     pub tempat_lahir: Option<String>,
+    #[serde(default, deserialize_with = "deserialize_empty_date")]
     pub tanggal_lahir: Option<NaiveDate>,
     pub alamat: Option<String>,
     pub kota: Option<String>,
@@ -118,10 +175,14 @@ pub struct CreateKaryawanRequest {
     pub no_akte_lahir: Option<String>,
     pub file_akte_lahir: Option<String>,
     pub status_keaktifan: Option<String>,
+    pub fakultas: Option<String>,
+    pub prodi: Option<String>,
     // Field opsional jika tipe_karyawan = DOSEN
     pub jabatan_akademik: Option<String>,
     pub jabatan_struktural: Option<String>,
+    #[serde(default, deserialize_with = "deserialize_empty_i16")]
     pub tahun_sertifikasi: Option<i16>,
+    #[serde(default, deserialize_with = "deserialize_empty_date")]
     pub tanggal_sertifikasi: Option<NaiveDate>,
     pub bidang_ilmu: Option<String>,
     pub golongan: Option<String>,
@@ -143,11 +204,13 @@ pub struct UpdateKaryawanRequest {
     pub gelar_depan: Option<String>,
     pub gelar_belakang: Option<String>,
     pub nik: Option<String>,
+    #[serde(default, deserialize_with = "deserialize_empty_date")]
     pub tanggal_masuk: Option<NaiveDate>,
     pub nidn: Option<String>,
     pub foto: Option<String>,
     pub jenis_kelamin: Option<String>,
     pub tempat_lahir: Option<String>,
+    #[serde(default, deserialize_with = "deserialize_empty_date")]
     pub tanggal_lahir: Option<NaiveDate>,
     pub alamat: Option<String>,
     pub kota: Option<String>,

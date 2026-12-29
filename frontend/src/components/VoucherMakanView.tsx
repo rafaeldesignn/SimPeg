@@ -1,43 +1,46 @@
 import React, { useEffect, useState } from 'react';
 import {
-  Ticket,
   CheckCircle2,
   XCircle,
   Calendar,
   Download,
-  Settings,
   RefreshCw,
   AlertCircle,
-  Clock,
   Utensils,
+  Building2,
+  ChevronDown,
+  ChevronRight,
+  Users,
+  Search,
 } from 'lucide-react';
-import { UserProfile, VoucherHarianResponse, VoucherRekapResponse } from '../types';
+import {
+  FakultasVoucherGroup,
+  UserProfile,
+  VoucherHarianResponse,
+  VoucherRekapResponse,
+} from '../types';
 import * as api from '../services/api';
 
 interface VoucherMakanViewProps {
   currentUser: UserProfile | null;
 }
 
-export const VoucherMakanView: React.FC<VoucherMakanViewProps> = ({ currentUser }) => {
-  const isAdmin = currentUser?.role === 'ADMIN';
+export const VoucherMakanView: React.FC<VoucherMakanViewProps> = ({ currentUser: _currentUser }) => {
   const [tab, setTab] = useState<'harian' | 'rekap'>('harian');
 
   const today = new Date();
-  const [tanggal, setTanggal] = useState(today.toISOString().split('T')[0]);
-  const [bulan, setBulan] = useState(today.getMonth() + 1);
-  const [tahun, setTahun] = useState(today.getFullYear());
+  const [tanggal] = useState(today.toISOString().split('T')[0]);
+  const [harianSearch, setHarianSearch] = useState('');
 
   const [harianData, setHarianData] = useState<VoucherHarianResponse | null>(null);
   const [rekapData, setRekapData] = useState<VoucherRekapResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [expandedFakultas, setExpandedFakultas] = useState<Record<string, boolean>>({});
 
-  // Admin config state
-  const [showConfigModal, setShowConfigModal] = useState(false);
-  const [cfgNominal, setCfgNominal] = useState(5000);
-  const [cfgJamBatas, setCfgJamBatas] = useState('08:00:00');
-  const [cfgAktif, setCfgAktif] = useState(true);
-  const [savingConfig, setSavingConfig] = useState(false);
+  const toggleFakultas = (fakultas: string) => {
+    setExpandedFakultas((prev) => ({ ...prev, [fakultas]: !prev[fakultas] }));
+  };
 
   const formatRupiah = (n: number) =>
     new Intl.NumberFormat('id-ID', {
@@ -51,9 +54,6 @@ export const VoucherMakanView: React.FC<VoucherMakanViewProps> = ({ currentUser 
     try {
       const res = await api.fetchVoucherHarian(tanggal);
       setHarianData(res);
-      setCfgNominal(res.config.nominal_per_hari);
-      setCfgJamBatas(res.config.jam_batas_masuk);
-      setCfgAktif(res.config.aktif);
     } catch (err: any) {
       setFeedback({ type: 'error', text: err.message || 'Gagal memuat voucher harian' });
     } finally {
@@ -64,13 +64,10 @@ export const VoucherMakanView: React.FC<VoucherMakanViewProps> = ({ currentUser 
   const loadRekap = async () => {
     setLoading(true);
     try {
-      const res = await api.fetchVoucherRekap(bulan, tahun);
+      const res = await api.fetchVoucherRekap();
       setRekapData(res);
-      setCfgNominal(res.config.nominal_per_hari);
-      setCfgJamBatas(res.config.jam_batas_masuk);
-      setCfgAktif(res.config.aktif);
     } catch (err: any) {
-      setFeedback({ type: 'error', text: err.message || 'Gagal memuat rekap bulanan voucher' });
+      setFeedback({ type: 'error', text: err.message || 'Gagal memuat rekap mingguan voucher' });
     } finally {
       setLoading(false);
     }
@@ -79,37 +76,14 @@ export const VoucherMakanView: React.FC<VoucherMakanViewProps> = ({ currentUser 
   useEffect(() => {
     if (tab === 'harian') loadHarian();
     else loadRekap();
-  }, [tab, tanggal, bulan, tahun]);
-
-  const handleSaveConfig = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setSavingConfig(true);
-    setFeedback(null);
-    try {
-      const jamFormatted = cfgJamBatas.length === 5 ? `${cfgJamBatas}:00` : cfgJamBatas;
-      await api.updateVoucherConfig({
-        nominal_per_hari: Number(cfgNominal),
-        jam_batas_masuk: jamFormatted,
-        aktif: cfgAktif,
-      });
-      setShowConfigModal(false);
-      setFeedback({
-        type: 'success',
-        text: 'Pengaturan nominal dan batas jam masuk voucher berhasil diperbarui.',
-      });
-      if (tab === 'harian') await loadHarian();
-      else await loadRekap();
-    } catch (err: any) {
-      setFeedback({ type: 'error', text: err.message || 'Gagal menyimpan pengaturan voucher' });
-    } finally {
-      setSavingConfig(false);
-    }
-  };
+  }, [tab, tanggal]);
 
   const handleExportCsv = () => {
     if (!rekapData) return;
     const headers = [
       'ID',
+      'Fakultas',
+      'Program Studi',
       'Nama Pegawai',
       'Tipe',
       'NIDN',
@@ -121,6 +95,8 @@ export const VoucherMakanView: React.FC<VoucherMakanViewProps> = ({ currentUser 
     ];
     const rows = rekapData.items.map((r) => [
       r.karyawan_id,
+      `"${(r.fakultas || 'Unit Umum / Lainnya').replace(/"/g, '""')}"`,
+      `"${(r.prodi || '-').replace(/"/g, '""')}"`,
       `"${r.nama_pegawai.replace(/"/g, '""')}"`,
       r.tipe_karyawan,
       r.nidn || '',
@@ -135,10 +111,32 @@ export const VoucherMakanView: React.FC<VoucherMakanViewProps> = ({ currentUser 
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `rekap-voucher-makan-${bulan}-${tahun}.csv`;
+    a.download = `rekap-voucher-mingguan-${rekapData.week_start}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };
+
+  const fakultasGroups: FakultasVoucherGroup[] = React.useMemo(() => {
+    if (!rekapData) return [];
+    if (rekapData.fakultas_groups && rekapData.fakultas_groups.length > 0) {
+      return rekapData.fakultas_groups;
+    }
+    const grouped = new Map<string, typeof rekapData.items>();
+    for (const item of rekapData.items) {
+      const key = item.fakultas || 'Unit Umum / Lainnya';
+      const arr = grouped.get(key) || [];
+      arr.push(item);
+      grouped.set(key, arr);
+    }
+    return Array.from(grouped.entries()).map(([fakultas, items]) => ({
+      fakultas,
+      total_pegawai: items.length,
+      jumlah_pemakai_voucher: items.filter((i) => i.total_voucher > 0).length,
+      total_voucher: items.reduce((s, i) => s + i.total_voucher, 0),
+      total_nominal: items.reduce((s, i) => s + i.total_nominal, 0),
+      items,
+    }));
+  }, [rekapData]);
 
   const activeConfig = harianData?.config || rekapData?.config;
 
@@ -162,15 +160,6 @@ export const VoucherMakanView: React.FC<VoucherMakanViewProps> = ({ currentUser 
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
-          {isAdmin && (
-            <button
-              onClick={() => setShowConfigModal(true)}
-              className="inline-flex items-center space-x-1.5 px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-xs font-bold transition"
-            >
-              <Settings className="w-4 h-4" />
-              <span>Atur Nominal & Jam</span>
-            </button>
-          )}
           {tab === 'rekap' && rekapData && (
             <button
               onClick={handleExportCsv}
@@ -217,43 +206,30 @@ export const VoucherMakanView: React.FC<VoucherMakanViewProps> = ({ currentUser 
                 : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
             }`}
           >
-            Rekap Bulanan
+            Rekap Mingguan
           </button>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 text-xs">
           {tab === 'harian' ? (
-            <div className="flex items-center space-x-2">
-              <Calendar className="w-4 h-4 text-slate-400" />
+            <div className="relative w-full sm:w-72">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
-                type="date"
-                value={tanggal}
-                onChange={(e) => setTanggal(e.target.value)}
-                className="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl font-semibold text-slate-700"
+                type="text"
+                value={harianSearch}
+                onChange={(e) => setHarianSearch(e.target.value)}
+                placeholder="Cari nama pegawai, NIDN, atau status..."
+                className="w-full pl-9 pr-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
             </div>
           ) : (
-            <div className="flex items-center space-x-2">
-              <select
-                value={bulan}
-                onChange={(e) => setBulan(Number(e.target.value))}
-                className="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl font-semibold text-slate-700"
-              >
-                {[
-                  'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
-                  'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember',
-                ].map((name, idx) => (
-                  <option key={name} value={idx + 1}>
-                    {name}
-                  </option>
-                ))}
-              </select>
-              <input
-                type="number"
-                value={tahun}
-                onChange={(e) => setTahun(Number(e.target.value))}
-                className="w-24 px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl font-semibold text-slate-700"
-              />
+            <div className="inline-flex items-center space-x-2 px-3 py-1.5 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-800 font-semibold">
+              <Calendar className="w-3.5 h-3.5 text-emerald-600" />
+              <span>
+                {rekapData
+                  ? `Minggu Ini: ${rekapData.week_start} s/d ${rekapData.week_end}`
+                  : 'Rekap Minggu Ini (Reset Tiap Minggu)'}
+              </span>
             </div>
           )}
 
@@ -271,40 +247,6 @@ export const VoucherMakanView: React.FC<VoucherMakanViewProps> = ({ currentUser 
       {/* HARIAN VIEW */}
       {tab === 'harian' && harianData && (
         <>
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="bg-white p-4 rounded-2xl border border-emerald-200 shadow-xs">
-              <div className="text-[11px] font-bold text-emerald-700 uppercase">Dapat Voucher</div>
-              <div className="text-2xl font-black text-emerald-800 mt-1">
-                {harianData.summary.dapat_voucher} orang
-              </div>
-              <div className="text-[11px] text-slate-500 mt-0.5">Datang ≤ {harianData.config.jam_batas_masuk.slice(0, 5)} WIB</div>
-            </div>
-
-            <div className="bg-white p-4 rounded-2xl border border-amber-200 shadow-xs">
-              <div className="text-[11px] font-bold text-amber-700 uppercase">Terlambat (Rp 0)</div>
-              <div className="text-2xl font-black text-amber-800 mt-1">
-                {harianData.summary.terlambat_tidak_dapat} orang
-              </div>
-              <div className="text-[11px] text-slate-500 mt-0.5">Lewat batas jam masuk</div>
-            </div>
-
-            <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
-              <div className="text-[11px] font-bold text-slate-500 uppercase">Tidak Hadir / Belum Absen</div>
-              <div className="text-2xl font-black text-slate-700 mt-1">
-                {harianData.summary.tidak_hadir_tidak_dapat} orang
-              </div>
-              <div className="text-[11px] text-slate-400 mt-0.5">Tidak mendapat voucher</div>
-            </div>
-
-            <div className="bg-emerald-50 p-4 rounded-2xl border border-emerald-200 shadow-xs">
-              <div className="text-[11px] font-bold text-emerald-800 uppercase">Total Dana Voucher Hari Ini</div>
-              <div className="text-2xl font-black text-emerald-900 mt-1">
-                {formatRupiah(harianData.summary.total_nominal)}
-              </div>
-              <div className="text-[11px] text-emerald-700 mt-0.5">Tanggal {harianData.tanggal}</div>
-            </div>
-          </div>
-
           <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs border-collapse">
@@ -319,49 +261,73 @@ export const VoucherMakanView: React.FC<VoucherMakanViewProps> = ({ currentUser 
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {harianData.items.map((item) => (
-                    <tr key={item.karyawan_id} className="hover:bg-slate-50/70">
-                      <td className="py-3 px-4">
-                        <div className="font-bold text-slate-900">{item.nama_pegawai}</div>
-                        <div className="text-[11px] text-slate-500">
-                          {item.tipe_karyawan} {item.nidn ? `• NIDN: ${item.nidn}` : ''}
-                        </div>
-                      </td>
-                      <td className="py-3 px-4 font-mono font-bold text-slate-700">
-                        {item.jam_masuk ? item.jam_masuk.slice(0, 8) : '-'}
-                      </td>
-                      <td className="py-3 px-4">
-                        <span
-                          className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
-                            item.status_presensi === 'HADIR'
-                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                              : item.status_presensi === 'TERLAMBAT'
-                              ? 'bg-amber-50 text-amber-800 border-amber-200'
-                              : 'bg-slate-100 text-slate-600 border-slate-200'
-                          }`}
-                        >
-                          {item.status_presensi.replace(/_/g, ' ')}
-                        </span>
-                      </td>
-                      <td className="py-3 px-4">
-                        {item.dapat_voucher ? (
-                          <span className="inline-flex items-center space-x-1 text-emerald-700 font-bold">
-                            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                            <span>BERHAK</span>
+                  {(() => {
+                    const q = harianSearch.trim().toLowerCase();
+                    const filtered = q
+                      ? harianData.items.filter(
+                          (item) =>
+                            item.nama_pegawai.toLowerCase().includes(q) ||
+                            (item.nidn || '').toLowerCase().includes(q) ||
+                            (item.nik || '').toLowerCase().includes(q) ||
+                            item.tipe_karyawan.toLowerCase().includes(q) ||
+                            item.status_presensi.toLowerCase().includes(q)
+                        )
+                      : harianData.items;
+
+                    if (filtered.length === 0) {
+                      return (
+                        <tr>
+                          <td colSpan={6} className="py-8 text-center text-slate-400">
+                            Tidak ada pegawai yang cocok dengan pencarian &ldquo;{harianSearch}&rdquo;.
+                          </td>
+                        </tr>
+                      );
+                    }
+
+                    return filtered.map((item) => (
+                      <tr key={item.karyawan_id} className="hover:bg-slate-50/70">
+                        <td className="py-3 px-4">
+                          <div className="font-bold text-slate-900">{item.nama_pegawai}</div>
+                          <div className="text-[11px] text-slate-500">
+                            {item.tipe_karyawan} {item.nidn ? `• NIDN: ${item.nidn}` : ''}
+                          </div>
+                        </td>
+                        <td className="py-3 px-4 font-mono font-bold text-slate-700">
+                          {item.jam_masuk ? item.jam_masuk.slice(0, 8) : '-'}
+                        </td>
+                        <td className="py-3 px-4">
+                          <span
+                            className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
+                              item.status_presensi === 'HADIR'
+                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                : item.status_presensi === 'TERLAMBAT'
+                                ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                : 'bg-slate-100 text-slate-600 border-slate-200'
+                            }`}
+                          >
+                            {item.status_presensi.replace(/_/g, ' ')}
                           </span>
-                        ) : (
-                          <span className="inline-flex items-center space-x-1 text-slate-400 font-semibold">
-                            <XCircle className="w-4 h-4 text-slate-400" />
-                            <span>TIDAK</span>
-                          </span>
-                        )}
-                      </td>
-                      <td className="py-3 px-4 font-mono font-bold text-slate-900">
-                        {formatRupiah(item.nominal_voucher)}
-                      </td>
-                      <td className="py-3 px-4 text-slate-600">{item.alasan_voucher}</td>
-                    </tr>
-                  ))}
+                        </td>
+                        <td className="py-3 px-4">
+                          {item.dapat_voucher ? (
+                            <span className="inline-flex items-center space-x-1 text-emerald-700 font-bold">
+                              <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                              <span>BERHAK</span>
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center space-x-1 text-slate-400 font-semibold">
+                              <XCircle className="w-4 h-4 text-slate-400" />
+                              <span>TIDAK</span>
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-3 px-4 font-mono font-bold text-slate-900">
+                          {formatRupiah(item.nominal_voucher)}
+                        </td>
+                        <td className="py-3 px-4 text-slate-600">{item.alasan_voucher}</td>
+                      </tr>
+                    ));
+                  })()}
                 </tbody>
               </table>
             </div>
@@ -372,133 +338,132 @@ export const VoucherMakanView: React.FC<VoucherMakanViewProps> = ({ currentUser 
       {/* REKAP VIEW */}
       {tab === 'rekap' && rekapData && (
         <>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="bg-white p-5 rounded-2xl border border-emerald-200 shadow-xs flex items-center justify-between">
-              <div>
-                <div className="text-[11px] font-bold text-emerald-700 uppercase">Total Voucher Terbit Bulan Ini</div>
-                <div className="text-2xl font-black text-slate-900 mt-1">
-                  {rekapData.grand_total_voucher} Voucher
-                </div>
-              </div>
-              <Ticket className="w-8 h-8 text-emerald-600" />
-            </div>
-            <div className="bg-emerald-50 p-5 rounded-2xl border border-emerald-200 shadow-xs flex items-center justify-between">
-              <div>
-                <div className="text-[11px] font-bold text-emerald-800 uppercase">Grand Total Nominal Bulan Ini</div>
-                <div className="text-2xl font-black text-emerald-900 mt-1">
-                  {formatRupiah(rekapData.grand_total_nominal)}
-                </div>
-              </div>
-              <Clock className="w-8 h-8 text-emerald-700" />
-            </div>
-          </div>
-
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs border-collapse">
-                <thead>
-                  <tr className="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase text-[10px] font-bold tracking-wider">
-                    <th className="py-3.5 px-4">Pegawai</th>
-                    <th className="py-3.5 px-4 text-center">Tepat Waktu</th>
-                    <th className="py-3.5 px-4 text-center">Terlambat</th>
-                    <th className="py-3.5 px-4 text-center">Izin / Sakit</th>
-                    <th className="py-3.5 px-4 text-center">Jumlah Voucher</th>
-                    <th className="py-3.5 px-4 text-right">Total Nominal</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {rekapData.items.map((item) => (
-                    <tr key={item.karyawan_id} className="hover:bg-slate-50/70">
-                      <td className="py-3 px-4">
-                        <div className="font-bold text-slate-900">{item.nama_pegawai}</div>
-                        <div className="text-[11px] text-slate-500">
-                          {item.tipe_karyawan} {item.nidn ? `• NIDN: ${item.nidn}` : ''}
-                        </div>
-                      </td>
-                      <td className="py-3 px-4 text-center font-bold text-emerald-700">
-                        {item.jumlah_tepat_waktu} hari
-                      </td>
-                      <td className="py-3 px-4 text-center font-semibold text-amber-700">
-                        {item.jumlah_terlambat} hari
-                      </td>
-                      <td className="py-3 px-4 text-center text-slate-600">
-                        {item.jumlah_izin_sakit} hari
-                      </td>
-                      <td className="py-3 px-4 text-center">
-                        <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold">
-                          {item.total_voucher}x
+          {/* Rekap Per Fakultas (Accordion / Dropdown) */}
+          <div className="space-y-3">
+            {fakultasGroups.map((group) => {
+              const isOpen = !!expandedFakultas[group.fakultas];
+              return (
+                <div
+                  key={group.fakultas}
+                  className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden transition"
+                >
+                  {/* Header Baris Fakultas - Klik untuk buka dropdown */}
+                  <button
+                    type="button"
+                    onClick={() => toggleFakultas(group.fakultas)}
+                    className="w-full p-4 sm:p-5 text-left flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-slate-50/80 transition"
+                  >
+                    <div className="flex items-center space-x-3.5 min-w-0 flex-1">
+                      <div className="w-10 h-10 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 flex items-center justify-center shrink-0">
+                        <Building2 className="w-5 h-5" />
+                      </div>
+                      <div className="min-w-0 flex flex-wrap items-center gap-2">
+                        <h3 className="font-bold text-slate-900 text-sm">
+                          {group.fakultas}
+                        </h3>
+                        <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
+                          <Users className="w-3 h-3" />
+                          <span>{group.total_pegawai} pegawai</span>
                         </span>
-                      </td>
-                      <td className="py-3 px-4 text-right font-mono font-bold text-slate-900">
-                        {formatRupiah(item.total_nominal)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between sm:justify-end gap-4 shrink-0 border-t sm:border-t-0 pt-3 sm:pt-0 border-slate-100">
+                      <div className="text-left lg:text-right">
+                        <div className="text-[10px] font-bold uppercase text-slate-400">Total Terpakai</div>
+                        <div className="flex items-center lg:justify-end space-x-2 mt-0.5">
+                          <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-extrabold text-xs">
+                            {group.total_voucher}x
+                          </span>
+                          <span className="font-mono font-bold text-slate-900 text-sm">
+                            {formatRupiah(group.total_nominal)}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="w-8 h-8 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center">
+                        {isOpen ? (
+                          <ChevronDown className="w-4 h-4 text-blue-600" />
+                        ) : (
+                          <ChevronRight className="w-4 h-4" />
+                        )}
+                      </div>
+                    </div>
+                  </button>
+
+                  {/* Dropdown Isi Anggota Fakultas */}
+                  {isOpen && (
+                    <div className="border-t border-slate-200 bg-slate-50/40 overflow-x-auto">
+                      <table className="w-full text-left text-xs border-collapse">
+                        <thead>
+                          <tr className="bg-slate-100/80 border-b border-slate-200 text-slate-500 uppercase text-[10px] font-bold tracking-wider">
+                            <th className="py-3 px-4">Nama Pegawai / Prodi</th>
+                            <th className="py-3 px-4 text-center">Tepat Waktu</th>
+                            <th className="py-3 px-4 text-center">Terlambat</th>
+                            <th className="py-3 px-4 text-center">Izin / Sakit</th>
+                            <th className="py-3 px-4">Pemakaian Voucher & Tanggal</th>
+                            <th className="py-3 px-4 text-right">Total Nominal</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100 bg-white">
+                          {group.items.map((item) => (
+                            <tr key={item.karyawan_id} className="hover:bg-slate-50/80">
+                              <td className="py-3 px-4">
+                                <div className="font-bold text-slate-900">{item.nama_pegawai}</div>
+                                <div className="text-[11px] text-slate-500">
+                                  {item.prodi ? `${item.prodi} • ` : ''}
+                                  {item.tipe_karyawan} {item.nidn ? `• NIDN: ${item.nidn}` : ''}
+                                </div>
+                              </td>
+                              <td className="py-3 px-4 text-center font-bold text-emerald-700">
+                                {item.jumlah_tepat_waktu} hari
+                              </td>
+                              <td className="py-3 px-4 text-center font-semibold text-amber-700">
+                                {item.jumlah_terlambat} hari
+                              </td>
+                              <td className="py-3 px-4 text-center text-slate-600">
+                                {item.jumlah_izin_sakit} hari
+                              </td>
+                              <td className="py-3 px-4">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span
+                                    className={`px-2.5 py-0.5 rounded-full border font-bold text-[11px] ${
+                                      item.total_voucher > 0
+                                        ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                                        : 'bg-slate-100 text-slate-500 border-slate-200'
+                                    }`}
+                                  >
+                                    {item.total_voucher}x
+                                  </span>
+                                  {item.riwayat_voucher && item.riwayat_voucher.length > 0 && (
+                                    <div className="flex flex-wrap gap-1">
+                                      {item.riwayat_voucher.map((rv, idx) => (
+                                        <span
+                                          key={`${rv.tanggal}-${idx}`}
+                                          className="px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200 font-mono text-[10px]"
+                                        >
+                                          {rv.tanggal}
+                                          {rv.jam_masuk ? ` (${rv.jam_masuk.slice(0, 5)})` : ''}
+                                        </span>
+                                      ))}
+                                    </div>
+                                  )}
+                                </div>
+                              </td>
+                              <td className="py-3 px-4 text-right font-mono font-bold text-slate-900">
+                                {formatRupiah(item.total_nominal)}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </div>
         </>
-      )}
-
-      {/* Admin Config Modal */}
-      {showConfigModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-5 shadow-2xl border border-slate-200 space-y-4 text-xs">
-            <h3 className="font-bold text-slate-900 text-sm">Pengaturan Voucher Makan Harian</h3>
-            <form onSubmit={handleSaveConfig} className="space-y-3">
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">Nominal Voucher Per Hari (Rp)</label>
-                <input
-                  type="number"
-                  min={0}
-                  step={1000}
-                  required
-                  value={cfgNominal}
-                  onChange={(e) => setCfgNominal(Number(e.target.value))}
-                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono"
-                />
-              </div>
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">Batas Jam Masuk (WIB)</label>
-                <input
-                  type="time"
-                  step={1}
-                  required
-                  value={cfgJamBatas}
-                  onChange={(e) => setCfgJamBatas(e.target.value)}
-                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono"
-                />
-              </div>
-              <label className="flex items-center space-x-2 pt-1 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={cfgAktif}
-                  onChange={(e) => setCfgAktif(e.target.checked)}
-                  className="rounded border-slate-300"
-                />
-                <span className="font-semibold text-slate-700">Aktifkan program voucher makan harian</span>
-              </label>
-
-              <div className="flex justify-end space-x-2 pt-3 border-t border-slate-100">
-                <button
-                  type="button"
-                  onClick={() => setShowConfigModal(false)}
-                  className="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 font-semibold"
-                >
-                  Batal
-                </button>
-                <button
-                  type="submit"
-                  disabled={savingConfig}
-                  className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold disabled:opacity-50"
-                >
-                  {savingConfig ? 'Menyimpan...' : 'Simpan Pengaturan'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
       )}
     </div>
   );

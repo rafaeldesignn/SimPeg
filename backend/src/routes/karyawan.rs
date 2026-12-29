@@ -46,6 +46,8 @@ pub async fn list_karyawan(
             k.jenis_kelamin::text,
             k.email_upitra,
             k.no_hp,
+            k.fakultas,
+            k.prodi,
             COALESCE(k.status_keaktifan::text, 'AKTIF') AS status_keaktifan,
             d.id as dosen_id,
             d.jabatan_akademik::text,
@@ -64,6 +66,8 @@ pub async fn list_karyawan(
                 LOWER(COALESCE(k.nama_belakang, '')) LIKE $1 OR
                 LOWER(COALESCE(k.nidn, '')) LIKE $1 OR
                 LOWER(COALESCE(k.nik, '')) LIKE $1 OR
+                LOWER(COALESCE(k.fakultas, '')) LIKE $1 OR
+                LOWER(COALESCE(k.prodi, '')) LIKE $1 OR
                 LOWER(COALESCE(d.bidang_ilmu, '')) LIKE $1)
             AND ($2::text IS NULL OR k.tipe_karyawan::text = $2)
             AND ($3::text IS NULL OR d.jabatan_akademik::text = $3)
@@ -102,6 +106,8 @@ pub async fn list_karyawan(
             jenis_kelamin: row.get("jenis_kelamin"),
             email_upitra: row.get("email_upitra"),
             no_hp: row.get("no_hp"),
+            fakultas: row.get("fakultas"),
+            prodi: row.get("prodi"),
             dosen_id: row.get("dosen_id"),
             jabatan_akademik: row.get("jabatan_akademik"),
             jabatan_struktural: row.get("jabatan_struktural"),
@@ -502,12 +508,37 @@ pub async fn create_karyawan(
 ) -> Result<impl IntoResponse, AppError> {
     let mut tx = pool.begin().await?;
 
-    let initial_email_upitra = payload
-        .email_upitra
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(|s| s.to_lowercase());
+    let clean_opt = |opt: &Option<String>| -> Option<String> {
+        opt.as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+    };
+
+    let initial_email_upitra = clean_opt(&payload.email_upitra).map(|s| s.to_lowercase());
+    let nik = clean_opt(&payload.nik);
+    let nidn = clean_opt(&payload.nidn);
+    let nama_tengah = clean_opt(&payload.nama_tengah);
+    let nama_belakang = clean_opt(&payload.nama_belakang);
+    let gelar_depan = clean_opt(&payload.gelar_depan);
+    let gelar_belakang = clean_opt(&payload.gelar_belakang);
+    let foto = clean_opt(&payload.foto);
+    let jenis_kelamin = clean_opt(&payload.jenis_kelamin);
+    let tempat_lahir = clean_opt(&payload.tempat_lahir);
+    let alamat = clean_opt(&payload.alamat);
+    let kota = clean_opt(&payload.kota);
+    let provinsi = clean_opt(&payload.provinsi);
+    let kode_pos = clean_opt(&payload.kode_pos);
+    let negara = clean_opt(&payload.negara);
+    let no_hp = clean_opt(&payload.no_hp);
+    let email_pribadi = clean_opt(&payload.email_pribadi);
+    let no_akte_lahir = clean_opt(&payload.no_akte_lahir);
+    let file_akte_lahir = clean_opt(&payload.file_akte_lahir);
+    let jabatan_akademik = clean_opt(&payload.jabatan_akademik);
+    let jabatan_struktural = clean_opt(&payload.jabatan_struktural);
+    let bidang_ilmu = clean_opt(&payload.bidang_ilmu);
+    let golongan = clean_opt(&payload.golongan);
+    let wos = clean_opt(&payload.wos);
 
     let status_keaktifan = payload
         .status_keaktifan
@@ -535,28 +566,28 @@ pub async fn create_karyawan(
         "#,
     )
     .bind(&payload.tipe_karyawan)
-    .bind(&payload.nama_depan)
-    .bind(&payload.nama_tengah)
-    .bind(&payload.nama_belakang)
-    .bind(&payload.gelar_depan)
-    .bind(&payload.gelar_belakang)
-    .bind(&payload.nik)
+    .bind(payload.nama_depan.trim())
+    .bind(&nama_tengah)
+    .bind(&nama_belakang)
+    .bind(&gelar_depan)
+    .bind(&gelar_belakang)
+    .bind(&nik)
     .bind(payload.tanggal_masuk)
-    .bind(&payload.nidn)
-    .bind(&payload.foto)
-    .bind(&payload.jenis_kelamin)
-    .bind(&payload.tempat_lahir)
+    .bind(&nidn)
+    .bind(&foto)
+    .bind(&jenis_kelamin)
+    .bind(&tempat_lahir)
     .bind(payload.tanggal_lahir)
-    .bind(&payload.alamat)
-    .bind(&payload.kota)
-    .bind(&payload.provinsi)
-    .bind(&payload.kode_pos)
-    .bind(&payload.negara)
-    .bind(&payload.no_hp)
-    .bind(&payload.email_pribadi)
+    .bind(&alamat)
+    .bind(&kota)
+    .bind(&provinsi)
+    .bind(&kode_pos)
+    .bind(&negara)
+    .bind(&no_hp)
+    .bind(&email_pribadi)
     .bind(&initial_email_upitra)
-    .bind(&payload.no_akte_lahir)
-    .bind(&payload.file_akte_lahir)
+    .bind(&no_akte_lahir)
+    .bind(&file_akte_lahir)
     .bind(status_keaktifan)
     .fetch_one(&mut *tx)
     .await?;
@@ -567,10 +598,10 @@ pub async fn create_karyawan(
     if payload.tipe_karyawan == "DOSEN" || payload.tipe_karyawan == "DOSEN_TIDAK_TETAP" {
         let (def_pddikti, def_sinta, def_scholar, def_scopus, def_orcid, def_garuda) =
             crate::routes::pddikti::build_default_riset_links(
-                payload.nidn.as_deref(),
-                &payload.nama_depan,
-                payload.nama_tengah.as_deref(),
-                payload.nama_belakang.as_deref(),
+                nidn.as_deref(),
+                payload.nama_depan.trim(),
+                nama_tengah.as_deref(),
+                nama_belakang.as_deref(),
             );
 
         let pick = |opt: &Option<String>, fallback: String| -> String {
@@ -604,14 +635,14 @@ pub async fn create_karyawan(
             "#,
         )
         .bind(new_karyawan_id)
-        .bind(&payload.jabatan_akademik)
-        .bind(&payload.jabatan_struktural)
+        .bind(&jabatan_akademik)
+        .bind(&jabatan_struktural)
         .bind(payload.tahun_sertifikasi)
         .bind(payload.tanggal_sertifikasi)
-        .bind(&payload.bidang_ilmu)
-        .bind(&payload.golongan)
+        .bind(&bidang_ilmu)
+        .bind(&golongan)
         .bind(&resolved_garuda)
-        .bind(&payload.wos)
+        .bind(&wos)
         .bind(&resolved_orcid)
         .bind(&resolved_sinta)
         .bind(&resolved_scopus)
@@ -740,21 +771,23 @@ pub async fn update_karyawan(
         ));
     }
 
-    let normalized_email_upitra = payload
-        .email_upitra
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(|s| s.to_lowercase());
+    let clean_opt = |opt: &Option<String>| -> Option<String> {
+        opt.as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+    };
+
+    let normalized_email_upitra = clean_opt(&payload.email_upitra).map(|s| s.to_lowercase());
 
     // Hanya admin yang dapat mengubah status_keaktifan dan tipe_karyawan
     let allowed_status = if auth.is_admin() {
-        payload.status_keaktifan
+        clean_opt(&payload.status_keaktifan)
     } else {
         None
     };
     let allowed_tipe = if auth.is_admin() {
-        payload.tipe_karyawan
+        clean_opt(&payload.tipe_karyawan)
     } else {
         None
     };
@@ -791,28 +824,28 @@ pub async fn update_karyawan(
     )
     .bind(id)
     .bind(allowed_tipe)
-    .bind(payload.nama_depan)
-    .bind(payload.nama_tengah)
-    .bind(payload.nama_belakang)
-    .bind(payload.gelar_depan)
-    .bind(payload.gelar_belakang)
-    .bind(payload.nik)
+    .bind(clean_opt(&payload.nama_depan))
+    .bind(clean_opt(&payload.nama_tengah))
+    .bind(clean_opt(&payload.nama_belakang))
+    .bind(clean_opt(&payload.gelar_depan))
+    .bind(clean_opt(&payload.gelar_belakang))
+    .bind(clean_opt(&payload.nik))
     .bind(payload.tanggal_masuk)
-    .bind(payload.nidn)
-    .bind(payload.foto)
-    .bind(payload.jenis_kelamin)
-    .bind(payload.tempat_lahir)
+    .bind(clean_opt(&payload.nidn))
+    .bind(clean_opt(&payload.foto))
+    .bind(clean_opt(&payload.jenis_kelamin))
+    .bind(clean_opt(&payload.tempat_lahir))
     .bind(payload.tanggal_lahir)
-    .bind(payload.alamat)
-    .bind(payload.kota)
-    .bind(payload.provinsi)
-    .bind(payload.kode_pos)
-    .bind(payload.negara)
-    .bind(payload.no_hp)
-    .bind(payload.email_pribadi)
+    .bind(clean_opt(&payload.alamat))
+    .bind(clean_opt(&payload.kota))
+    .bind(clean_opt(&payload.provinsi))
+    .bind(clean_opt(&payload.kode_pos))
+    .bind(clean_opt(&payload.negara))
+    .bind(clean_opt(&payload.no_hp))
+    .bind(clean_opt(&payload.email_pribadi))
     .bind(&normalized_email_upitra)
-    .bind(payload.no_akte_lahir)
-    .bind(payload.file_akte_lahir)
+    .bind(clean_opt(&payload.no_akte_lahir))
+    .bind(clean_opt(&payload.file_akte_lahir))
     .bind(&allowed_status)
     .execute(&pool)
     .await?;

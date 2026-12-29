@@ -10,10 +10,13 @@ import {
   RefreshCw,
   AlertCircle,
   X,
+  Eye,
+  Download,
 } from 'lucide-react';
 import { KaryawanSummary, PengajuanIzinItem, UserProfile } from '../types';
 import * as api from '../services/api';
 import { FileUploadField } from './FileUploadField';
+import { CollapsibleSection } from './CollapsibleSection';
 
 interface IzinCutiViewProps {
   currentUser: UserProfile | null;
@@ -53,10 +56,27 @@ export const IzinCutiView: React.FC<IzinCutiViewProps> = ({
   } | null>(null);
   const [catatanAdmin, setCatatanAdmin] = useState('');
 
+  // Attachment preview modal (tetap di halaman tanpa pindah tab)
+  const [previewModal, setPreviewModal] = useState<{
+    title: string;
+    subtitle: string;
+    url: string;
+  } | null>(null);
+
+  const getFileExtension = (url: string) => {
+    const clean = url.split('?')[0].split('#')[0].toLowerCase();
+    const parts = clean.split('.');
+    return parts.length > 1 ? parts[parts.length - 1] : '';
+  };
+
+  const isImageAttachment = (url: string) => {
+    return ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp'].includes(getFileExtension(url));
+  };
+
   const loadData = async () => {
     setLoading(true);
     try {
-      const data = await api.fetchIzinList({ status: statusFilter || undefined });
+      const data = await api.fetchIzinList({});
       setItems(data);
       if (isAdmin && allKaryawan.length === 0) {
         const res = await api.fetchKaryawanList({ limit: 200 });
@@ -71,7 +91,7 @@ export const IzinCutiView: React.FC<IzinCutiViewProps> = ({
 
   useEffect(() => {
     loadData();
-  }, [statusFilter]);
+  }, []);
 
   const handleSubmitCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -134,6 +154,9 @@ export const IzinCutiView: React.FC<IzinCutiViewProps> = ({
   const menungguCount = items.filter((i) => i.status_approval === 'MENUNGGU').length;
   const disetujuiCount = items.filter((i) => i.status_approval === 'DISETUJUI').length;
   const ditolakCount = items.filter((i) => i.status_approval === 'DITOLAK').length;
+  const filteredItems = statusFilter
+    ? items.filter((i) => i.status_approval === statusFilter)
+    : items;
 
   const formatJenis = (j: string) => {
     const map: Record<string, string> = {
@@ -202,7 +225,13 @@ export const IzinCutiView: React.FC<IzinCutiViewProps> = ({
 
       {/* Summary Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="bg-white p-4 rounded-2xl border border-amber-200 shadow-xs flex items-center justify-between">
+        <button
+          type="button"
+          onClick={() => setStatusFilter((prev) => (prev === 'MENUNGGU' ? '' : 'MENUNGGU'))}
+          className={`text-left bg-white p-4 rounded-2xl border shadow-xs flex items-center justify-between transition ${
+            statusFilter === 'MENUNGGU' ? 'border-amber-400 ring-2 ring-amber-200' : 'border-amber-200 hover:border-amber-300'
+          }`}
+        >
           <div>
             <div className="text-[11px] font-bold text-amber-700 uppercase">Menunggu Persetujuan</div>
             <div className="text-2xl font-black text-slate-900 mt-0.5">{menungguCount}</div>
@@ -210,9 +239,15 @@ export const IzinCutiView: React.FC<IzinCutiViewProps> = ({
           <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
             <Clock className="w-5 h-5" />
           </div>
-        </div>
+        </button>
 
-        <div className="bg-white p-4 rounded-2xl border border-emerald-200 shadow-xs flex items-center justify-between">
+        <button
+          type="button"
+          onClick={() => setStatusFilter((prev) => (prev === 'DISETUJUI' ? '' : 'DISETUJUI'))}
+          className={`text-left bg-white p-4 rounded-2xl border shadow-xs flex items-center justify-between transition ${
+            statusFilter === 'DISETUJUI' ? 'border-emerald-400 ring-2 ring-emerald-200' : 'border-emerald-200 hover:border-emerald-300'
+          }`}
+        >
           <div>
             <div className="text-[11px] font-bold text-emerald-700 uppercase">Disetujui</div>
             <div className="text-2xl font-black text-slate-900 mt-0.5">{disetujuiCount}</div>
@@ -220,9 +255,15 @@ export const IzinCutiView: React.FC<IzinCutiViewProps> = ({
           <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
             <CheckCircle2 className="w-5 h-5" />
           </div>
-        </div>
+        </button>
 
-        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs flex items-center justify-between">
+        <button
+          type="button"
+          onClick={() => setStatusFilter((prev) => (prev === 'DITOLAK' ? '' : 'DITOLAK'))}
+          className={`text-left bg-white p-4 rounded-2xl border shadow-xs flex items-center justify-between transition ${
+            statusFilter === 'DITOLAK' ? 'border-red-400 ring-2 ring-red-200' : 'border-slate-200 hover:border-slate-300'
+          }`}
+        >
           <div>
             <div className="text-[11px] font-bold text-slate-500 uppercase">Ditolak</div>
             <div className="text-2xl font-black text-slate-900 mt-0.5">{ditolakCount}</div>
@@ -230,7 +271,7 @@ export const IzinCutiView: React.FC<IzinCutiViewProps> = ({
           <div className="w-10 h-10 rounded-xl bg-slate-100 text-slate-500 flex items-center justify-center">
             <XCircle className="w-5 h-5" />
           </div>
-        </div>
+        </button>
       </div>
 
       {feedback && (
@@ -279,14 +320,20 @@ export const IzinCutiView: React.FC<IzinCutiViewProps> = ({
       <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
         {loading ? (
           <div className="p-12 text-center text-xs text-slate-500">Memuat pengajuan izin & cuti...</div>
-        ) : items.length === 0 ? (
+        ) : filteredItems.length === 0 ? (
           <div className="p-12 text-center space-y-2">
             <div className="w-12 h-12 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto">
               <CalendarOff className="w-6 h-6" />
             </div>
-            <p className="text-sm font-bold text-slate-800">Belum ada pengajuan izin atau cuti</p>
+            <p className="text-sm font-bold text-slate-800">
+              {statusFilter
+                ? `Belum ada pengajuan dengan status ${statusFilter === 'DISETUJUI' ? 'Disetujui' : statusFilter === 'DITOLAK' ? 'Ditolak' : 'Menunggu'}`
+                : 'Belum ada pengajuan izin atau cuti'}
+            </p>
             <p className="text-xs text-slate-500">
-              Klik tombol &ldquo;Ajukan Izin / Cuti Baru&rdquo; untuk membuat permohonan.
+              {statusFilter
+                ? 'Pilih filter "Semua" atau klik kartu Menunggu Persetujuan untuk memproses pengajuan yang ada.'
+                : 'Klik tombol “Ajukan Izin / Cuti Baru” untuk membuat permohonan.'}
             </p>
           </div>
         ) : (
@@ -303,7 +350,7 @@ export const IzinCutiView: React.FC<IzinCutiViewProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {items.map((item) => (
+                {filteredItems.map((item) => (
                   <tr key={item.id} className="hover:bg-slate-50/70 transition">
                     <td className="py-3.5 px-4">
                       <div className="font-bold text-slate-900">{item.nama_pegawai}</div>
@@ -328,16 +375,20 @@ export const IzinCutiView: React.FC<IzinCutiViewProps> = ({
                     <td className="py-3.5 px-4 max-w-xs">
                       <p className="text-slate-700 line-clamp-2">{item.alasan}</p>
                       {item.file_surat && (
-                        <a
-                          href={item.file_surat}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex items-center space-x-1 text-[11px] font-semibold text-blue-600 hover:underline mt-1"
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setPreviewModal({
+                              title: `Lampiran ${formatJenis(item.jenis)}`,
+                              subtitle: `${item.nama_pegawai} • ${item.tanggal_mulai} s/d ${item.tanggal_selesai}`,
+                              url: item.file_surat!,
+                            })
+                          }
+                          className="inline-flex items-center space-x-1.5 text-[11px] font-semibold text-blue-600 hover:text-blue-700 bg-blue-50 hover:bg-blue-100/80 border border-blue-200 px-2.5 py-1 rounded-lg transition mt-1.5"
                         >
-                          <FileText className="w-3 h-3" />
+                          <Eye className="w-3.5 h-3.5" />
                           <span>Lihat Surat PDF/Lampiran</span>
-                          <ExternalLink className="w-3 h-3" />
-                        </a>
+                        </button>
                       )}
                       {item.catatan_admin && (
                         <div className="text-[11px] text-slate-500 italic mt-1">
@@ -412,81 +463,92 @@ export const IzinCutiView: React.FC<IzinCutiViewProps> = ({
             </div>
 
             <form onSubmit={handleSubmitCreate} className="p-5 space-y-4 text-xs">
-              {isAdmin && (
+              {/* Utama: Pegawai & Jenis Pengajuan (1 Kolom) */}
+              <div className="space-y-3">
+                {isAdmin && (
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">Pegawai / Dosen</label>
+                    <select
+                      required
+                      value={form.karyawan_id}
+                      onChange={(e) => setForm({ ...form, karyawan_id: e.target.value })}
+                      className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl"
+                    >
+                      <option value="">-- Pilih Pegawai --</option>
+                      {allKaryawan.map((k) => (
+                        <option key={k.id} value={k.id}>
+                          {k.nama_depan} {k.nama_belakang || ''} ({k.tipe_karyawan})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Pegawai / Dosen</label>
+                  <label className="block font-semibold text-slate-700 mb-1">Jenis Pengajuan</label>
                   <select
-                    required
-                    value={form.karyawan_id}
-                    onChange={(e) => setForm({ ...form, karyawan_id: e.target.value })}
+                    value={form.jenis}
+                    onChange={(e) => setForm({ ...form, jenis: e.target.value })}
                     className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl"
                   >
-                    <option value="">-- Pilih Pegawai --</option>
-                    {allKaryawan.map((k) => (
-                      <option key={k.id} value={k.id}>
-                        {k.nama_depan} {k.nama_belakang || ''} ({k.tipe_karyawan})
-                      </option>
-                    ))}
+                    <option value="IZIN">Izin Pribadi / Keperluan</option>
+                    <option value="SAKIT">Sakit (Lampiran Surat Dokter)</option>
+                    <option value="CUTI_TAHUNAN">Cuti Tahunan</option>
+                    <option value="CUTI_MELAHIRKAN">Cuti Melahirkan</option>
+                    <option value="TUGAS_DINAS">Tugas Dinas / Luar Kota</option>
                   </select>
                 </div>
-              )}
-
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">Jenis Pengajuan</label>
-                <select
-                  value={form.jenis}
-                  onChange={(e) => setForm({ ...form, jenis: e.target.value })}
-                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl"
-                >
-                  <option value="IZIN">Izin Pribadi / Keperluan</option>
-                  <option value="SAKIT">Sakit (Lampiran Surat Dokter)</option>
-                  <option value="CUTI_TAHUNAN">Cuti Tahunan</option>
-                  <option value="CUTI_MELAHIRKAN">Cuti Melahirkan</option>
-                  <option value="TUGAS_DINAS">Tugas Dinas / Luar Kota</option>
-                </select>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Tanggal Mulai</label>
-                  <input
-                    type="date"
-                    required
-                    value={form.tanggal_mulai}
-                    onChange={(e) => setForm({ ...form, tanggal_mulai: e.target.value })}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl"
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Tanggal Selesai</label>
-                  <input
-                    type="date"
-                    required
-                    value={form.tanggal_selesai}
-                    onChange={(e) => setForm({ ...form, tanggal_selesai: e.target.value })}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">Alasan / Keterangan</label>
-                <textarea
-                  rows={3}
-                  required
-                  value={form.alasan}
-                  onChange={(e) => setForm({ ...form, alasan: e.target.value })}
-                  placeholder="Jelaskan alasan izin/cuti secara singkat..."
-                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl"
-                />
-              </div>
-
+              {/* Langsung ke Upload Lampiran */}
               <FileUploadField
                 label="Lampiran Surat Izin / Surat Dokter (Opsional)"
                 folder="izin"
                 value={form.file_surat}
                 onChange={(url) => setForm({ ...form, file_surat: url })}
               />
+
+              {/* Dropdown Jadwal & Alasan */}
+              <CollapsibleSection
+                title="Detail Tanggal & Alasan Izin / Cuti"
+                subtitle="Rentang tanggal izin dan keterangan singkat"
+                defaultOpen={true}
+              >
+                <div className="space-y-3">
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">Tanggal Mulai</label>
+                    <input
+                      type="date"
+                      required
+                      value={form.tanggal_mulai}
+                      onChange={(e) => setForm({ ...form, tanggal_mulai: e.target.value })}
+                      className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">Tanggal Selesai</label>
+                    <input
+                      type="date"
+                      required
+                      value={form.tanggal_selesai}
+                      onChange={(e) => setForm({ ...form, tanggal_selesai: e.target.value })}
+                      className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Alasan / Keterangan</label>
+                  <textarea
+                    rows={3}
+                    required
+                    value={form.alasan}
+                    onChange={(e) => setForm({ ...form, alasan: e.target.value })}
+                    placeholder="Jelaskan alasan izin/cuti secara singkat..."
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl"
+                  />
+                </div>
+              </CollapsibleSection>
 
               <div className="pt-3 border-t border-slate-100 flex justify-end space-x-2">
                 <button
@@ -555,6 +617,81 @@ export const IzinCutiView: React.FC<IzinCutiViewProps> = ({
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Preview Pop-up Lampiran PDF / Gambar */}
+      {previewModal && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setPreviewModal(null)}
+        >
+          <div
+            className="bg-white rounded-2xl max-w-4xl w-full shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[90vh]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Header Modal */}
+            <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between gap-3 bg-slate-50/80">
+              <div className="flex items-center space-x-2.5 min-w-0">
+                <div className="w-8 h-8 rounded-xl bg-blue-100 text-blue-700 flex items-center justify-center shrink-0">
+                  <FileText className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="font-bold text-slate-900 text-sm truncate">
+                    {previewModal.title}
+                  </h3>
+                  <p className="text-[11px] text-slate-500 truncate">
+                    {previewModal.subtitle}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center space-x-2 shrink-0">
+                <a
+                  href={previewModal.url}
+                  download
+                  className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-semibold transition"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Unduh</span>
+                </a>
+                <a
+                  href={previewModal.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  title="Buka di tab baru"
+                  className="inline-flex items-center space-x-1 px-2.5 py-1.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-slate-600 text-xs font-semibold transition"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setPreviewModal(null)}
+                  title="Tutup Preview"
+                  className="p-1.5 rounded-xl text-slate-500 hover:text-slate-800 hover:bg-slate-200/70 transition"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            {/* Body Preview */}
+            <div className="p-4 bg-slate-100 flex-1 overflow-auto flex items-center justify-center min-h-[360px]">
+              {isImageAttachment(previewModal.url) ? (
+                <img
+                  src={previewModal.url}
+                  alt={previewModal.title}
+                  className="max-w-full max-h-[72vh] object-contain rounded-xl shadow-sm border border-slate-200 bg-white"
+                />
+              ) : (
+                <iframe
+                  src={previewModal.url}
+                  title={previewModal.title}
+                  className="w-full h-[72vh] rounded-xl border border-slate-200 bg-white"
+                />
+              )}
+            </div>
           </div>
         </div>
       )}

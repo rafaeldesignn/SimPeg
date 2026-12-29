@@ -16,8 +16,8 @@ export const FileUploadField: React.FC<FileUploadFieldProps> = ({
   folder,
   value,
   onChange,
-  accept = '.pdf,.png,.jpg,.jpeg,.webp',
-  helperText = 'Format PDF, JPG, PNG, WEBP (Maks. 10 MB)',
+  accept = '.pdf,.png,.jpg,.jpeg',
+  helperText = 'Format PDF, JPG, PNG (Maks. 2 MB)',
 }) => {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [uploading, setUploading] = useState(false);
@@ -26,6 +26,19 @@ export const FileUploadField: React.FC<FileUploadFieldProps> = ({
   const handleFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+
+    const ext = file.name.split('.').pop()?.toLowerCase() || '';
+    if (!['pdf', 'png', 'jpg', 'jpeg'].includes(ext)) {
+      setError('Format file tidak didukung. Gunakan PDF, JPG, atau PNG.');
+      if (inputRef.current) inputRef.current.value = '';
+      return;
+    }
+
+    if (file.size > 2 * 1024 * 1024) {
+      setError('Ukuran file melebihi batas maksimal 2 MB.');
+      if (inputRef.current) inputRef.current.value = '';
+      return;
+    }
 
     setUploading(true);
     setError(null);

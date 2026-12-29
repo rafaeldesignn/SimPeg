@@ -86,7 +86,7 @@ pub async fn list_sk(
         items.push(SkWithKaryawan {
             id: row.get("id"),
             dosen_id: row.get("dosen_id"),
-            karyawan_id: row.get("karyawan_id"),
+            karyawan_id: row.get("real_karyawan_id"),
             nomor_sk: row.get("nomor_sk"),
             jenis_sk: row.get("jenis_sk"),
             keterangan: row.get("keterangan"),
@@ -173,6 +173,75 @@ pub async fn create_sk(
         "success": true,
         "message": "Surat Keputusan (SK) berhasil ditambahkan",
         "data": { "id": new_id }
+    })))
+}
+
+pub async fn update_sk(
+    State(pool): State<PgPool>,
+    AdminUser(admin): AdminUser,
+    Path(id): Path<i32>,
+    Json(payload): Json<CreateSkRequest>,
+) -> Result<impl IntoResponse, AppError> {
+    if payload.nomor_sk.trim().is_empty() {
+        return Err(AppError::BadRequest("Nomor SK wajib diisi".to_string()));
+    }
+
+    let nomor_sk_log = payload.nomor_sk.clone();
+    let res = sqlx::query(
+        r#"
+        UPDATE sk SET
+            dosen_id = COALESCE($2, dosen_id),
+            karyawan_id = COALESCE($3, karyawan_id),
+            nomor_sk = $4,
+            jenis_sk = COALESCE($5::jenis_sk_enum, jenis_sk),
+            keterangan = $6,
+            tanggal_awal_tmt = $7,
+            tanggal_akhir = $8,
+            tanggal_sk = $9,
+            pangkat = $10,
+            golongan = $11,
+            jenis_pekerjaan = $12,
+            unit = $13,
+            angka_kredit = $14,
+            file_sk = $15
+        WHERE id = $1
+        "#,
+    )
+    .bind(id)
+    .bind(payload.dosen_id)
+    .bind(payload.karyawan_id)
+    .bind(payload.nomor_sk.trim())
+    .bind(payload.jenis_sk)
+    .bind(payload.keterangan)
+    .bind(payload.tanggal_awal_tmt)
+    .bind(payload.tanggal_akhir)
+    .bind(payload.tanggal_sk)
+    .bind(payload.pangkat)
+    .bind(payload.golongan)
+    .bind(payload.jenis_pekerjaan)
+    .bind(payload.unit)
+    .bind(payload.angka_kredit)
+    .bind(payload.file_sk)
+    .execute(&pool)
+    .await?;
+
+    if res.rows_affected() == 0 {
+        return Err(AppError::NotFound(format!("SK ID {} tidak ditemukan", id)));
+    }
+
+    log_audit(
+        &pool,
+        Some(&admin),
+        "UPDATE_SK",
+        "SK",
+        &format!("Perbarui SK '{}' (ID #{})", nomor_sk_log, id),
+    )
+    .await;
+
+    Ok(Json(json!({
+        "success": true,
+        "message": "Surat Keputusan (SK) berhasil diperbarui",
+        "data": { "id": id }
     })))
 }
 

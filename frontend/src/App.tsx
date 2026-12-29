@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Navbar } from './components/Navbar';
 import { Sidebar } from './components/Sidebar';
 import { Dashboard } from './components/Dashboard';
+import { ProfilSayaView } from './components/ProfilSayaView';
 import { PegawaiList } from './components/PegawaiList';
 import { PegawaiDetail } from './components/PegawaiDetail';
 import { PegawaiFormModal } from './components/PegawaiFormModal';
@@ -10,11 +11,13 @@ import { RisetList } from './components/RisetList';
 import { PddiktiView } from './components/PddiktiView';
 import { PanduanView } from './components/PanduanView';
 import { PresensiView } from './components/PresensiView';
+import { PresensiDosenView } from './components/PresensiDosenView';
 import { LoginView } from './components/LoginView';
 import { IzinCutiView } from './components/IzinCutiView';
 import { VoucherMakanView } from './components/VoucherMakanView';
 import { ChangePasswordModal } from './components/ChangePasswordModal';
-import { DashboardStats, KaryawanDetail, KaryawanSummary, ReferencesData, UserProfile } from './types';
+import { ConfirmModal } from './components/ConfirmModal';
+import { DashboardStats, KaryawanDetail, KaryawanSummary, PresensiWithKaryawan, ReferencesData, UserProfile } from './types';
 import * as api from './services/api';
 
 export const App: React.FC = () => {
@@ -44,6 +47,7 @@ export const App: React.FC = () => {
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [statsLoading, setStatsLoading] = useState(false);
   const [references, setReferences] = useState<ReferencesData | null>(null);
+  const [clockedInToday, setClockedInToday] = useState<PresensiWithKaryawan[]>([]);
 
   // Pegawai List State
   const [karyawanList, setKaryawanList] = useState<KaryawanSummary[]>([]);
@@ -59,9 +63,35 @@ export const App: React.FC = () => {
   const [page, setPage] = useState(1);
   const pageSize = 15;
 
-  // Modal Create Pegawai & Ganti Sandi
+  // Modal Create Pegawai & Ganti Sandi + Sidebar Collapse State
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [isChangePasswordOpen, setIsChangePasswordOpen] = useState(false);
+  const [dialogState, setDialogState] = useState<{
+    isOpen: boolean;
+    mode: 'confirm' | 'alert';
+    variant: 'danger' | 'warning' | 'info';
+    title: string;
+    message: string;
+    loading?: boolean;
+    onConfirm?: () => Promise<void> | void;
+  }>({
+    isOpen: false,
+    mode: 'confirm',
+    variant: 'danger',
+    title: '',
+    message: '',
+  });
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(() => {
+    return localStorage.getItem('simpeg_sidebar_collapsed') === 'true';
+  });
+
+  const handleToggleSidebar = () => {
+    setIsSidebarCollapsed((prev) => {
+      const next = !prev;
+      localStorage.setItem('simpeg_sidebar_collapsed', String(next));
+      return next;
+    });
+  };
 
   // Dengarkan event sesi expired (401)
   useEffect(() => {
@@ -73,13 +103,37 @@ export const App: React.FC = () => {
     return () => window.removeEventListener('simpeg:unauthorized', handleUnauthorized);
   }, []);
 
+  const loadClockedInToday = async () => {
+    try {
+      const list = await api.fetchPresensiToday();
+      setClockedInToday(list);
+    } catch {
+      // Abaikan jika backend belum siap
+    }
+  };
+
   // Initial Data Load (only if logged in)
   useEffect(() => {
     if (currentUser) {
       loadReferences();
       loadDashboardStats();
+      loadClockedInToday();
+    } else {
+      setClockedInToday([]);
     }
   }, [currentUser]);
+
+  // Refresh daftar clock-in sidebar saat pindah halaman atau ada presensi baru
+  useEffect(() => {
+    if (!currentUser) return;
+    loadClockedInToday();
+    const onPresensiUpdated = () => {
+      loadClockedInToday();
+      loadDashboardStats();
+    };
+    window.addEventListener('simpeg:presensi-updated', onPresensiUpdated);
+    return () => window.removeEventListener('simpeg:presensi-updated', onPresensiUpdated);
+  }, [currentUser, currentView]);
 
   // Pegawai List Load
   useEffect(() => {
@@ -87,6 +141,11 @@ export const App: React.FC = () => {
       loadKaryawan();
     }
   }, [filters, page, currentUser]);
+
+  const handleUserUpdated = (user: UserProfile) => {
+    setCurrentUser(user);
+    localStorage.setItem('simpeg_user', JSON.stringify(user));
+  };
 
   const handleLoginSuccess = (user: UserProfile) => {
     setCurrentUser(user);
@@ -152,7 +211,13 @@ export const App: React.FC = () => {
       const detail = await api.fetchKaryawanDetail(id);
       setKaryawanDetail(detail);
     } catch (err: any) {
-      alert(err.message || 'Gagal memuat detail pegawai');
+      setDialogState({
+        isOpen: true,
+        mode: 'alert',
+        variant: 'warning',
+        title: 'Gagal Memuat Profil',
+        message: err.message || 'Gagal memuat detail pegawai.',
+      });
       setCurrentView('pegawai');
     } finally {
       setDetailLoading(false);
@@ -171,25 +236,48 @@ export const App: React.FC = () => {
     }
   };
 
-  const handleDeleteKaryawan = async (id: number, nama: string) => {
+  const handleDeleteKaryawan = (id: number, nama: string) => {
     if (currentUser?.role !== 'ADMIN') {
-      alert('Akses Ditolak: Hanya Admin yang memiliki hak menghapus pegawai.');
+      setDialogState({
+        isOpen: true,
+        mode: 'alert',
+        variant: 'warning',
+        title: 'Akses Ditolak',
+        message: 'Hanya Admin yang memiliki hak menghapus pegawai.',
+      });
       return;
     }
-    if (!confirm(`Hapus seluruh data pegawai '${nama}'? Aksi ini tidak dapat dibatalkan.`)) return;
-    try {
-      await api.deleteKaryawan(id);
-      loadKaryawan();
-      loadDashboardStats();
-    } catch (err: any) {
-      alert(err.message || 'Gagal menghapus pegawai');
-    }
+
+    setDialogState({
+      isOpen: true,
+      mode: 'confirm',
+      variant: 'danger',
+      title: 'Hapus Data Pegawai',
+      message: `Hapus seluruh data pegawai '${nama}'? Aksi ini tidak dapat dibatalkan.`,
+      loading: false,
+      onConfirm: async () => {
+        setDialogState((prev) => ({ ...prev, loading: true }));
+        try {
+          await api.deleteKaryawan(id);
+          setDialogState((prev) => ({ ...prev, isOpen: false, loading: false }));
+          loadKaryawan();
+          loadDashboardStats();
+        } catch (err: any) {
+          setDialogState({
+            isOpen: true,
+            mode: 'alert',
+            variant: 'warning',
+            title: 'Gagal Menghapus Pegawai',
+            message: err.message || 'Terjadi kesalahan saat menghapus pegawai.',
+          });
+        }
+      },
+    });
   };
 
   const handleCreateKaryawan = async (formData: any) => {
     if (currentUser?.role !== 'ADMIN') {
-      alert('Akses Ditolak: Hanya Admin yang dapat mendaftarkan pegawai baru.');
-      return;
+      throw new Error('Akses Ditolak: Hanya Admin yang dapat mendaftarkan pegawai baru.');
     }
     await api.createKaryawan(formData);
     loadKaryawan();
@@ -229,8 +317,8 @@ export const App: React.FC = () => {
       <Navbar
         activeTab={currentView}
         currentUser={currentUser}
-        onLogout={handleLogout}
-        onOpenChangePassword={() => setIsChangePasswordOpen(true)}
+        isSidebarCollapsed={isSidebarCollapsed}
+        onToggleSidebar={handleToggleSidebar}
       />
 
       <div className="flex flex-1">
@@ -239,9 +327,12 @@ export const App: React.FC = () => {
           onSelectView={handleViewChange}
           totalPegawai={stats?.total_karyawan}
           currentUser={currentUser}
+          collapsed={isSidebarCollapsed}
+          onLogout={handleLogout}
+          onOpenChangePassword={() => setIsChangePasswordOpen(true)}
           onSelectMyProfile={() => {
             if (currentUser.karyawan_id) {
-              handleSelectKaryawan(currentUser.karyawan_id);
+              setCurrentView('profil-saya');
             } else {
               setCurrentView('pegawai');
             }
@@ -264,15 +355,41 @@ export const App: React.FC = () => {
               }}
               onNavigateToSk={() => setCurrentView('sk')}
               onNavigateToPresensi={() => setCurrentView('presensi')}
+              onNavigateToIzin={() => setCurrentView('izin')}
+              onNavigateToRiset={() => setCurrentView('riset')}
+              onViewMyProfile={() => {
+                if (currentUser.karyawan_id) {
+                  handleSelectKaryawan(currentUser.karyawan_id);
+                }
+              }}
               onSelectKaryawan={handleSelectKaryawan}
             />
           )}
 
-          {currentView === 'presensi' && (
-            <PresensiView
-              karyawanList={karyawanList}
+          {currentView === 'profil-saya' && (
+            <ProfilSayaView
               currentUser={currentUser}
+              onUserUpdated={handleUserUpdated}
             />
+          )}
+
+          {currentView === 'profil-saya-readonly' && (
+            <ProfilSayaView
+              currentUser={currentUser}
+              onUserUpdated={handleUserUpdated}
+              readOnly
+            />
+          )}
+
+          {currentView === 'presensi' && (
+            currentUser.role === 'ADMIN' ? (
+              <PresensiView
+                karyawanList={karyawanList}
+                currentUser={currentUser}
+              />
+            ) : (
+              <PresensiDosenView currentUser={currentUser} />
+            )
           )}
 
           {currentView === 'izin' && (
@@ -312,7 +429,7 @@ export const App: React.FC = () => {
                 detail={karyawanDetail}
                 references={references}
                 currentUser={currentUser}
-                onBack={() => setCurrentView('pegawai')}
+                onBack={() => setCurrentView(currentUser?.role === 'ADMIN' ? 'pegawai' : 'dashboard')}
                 onRefresh={handleRefreshDetail}
               />
             )
@@ -323,6 +440,7 @@ export const App: React.FC = () => {
           {currentView === 'riset' && (
             <RisetList
               karyawanList={karyawanList}
+              currentUser={currentUser}
               onSelectKaryawan={handleSelectKaryawan}
             />
           )}
@@ -348,6 +466,17 @@ export const App: React.FC = () => {
       <ChangePasswordModal
         isOpen={isChangePasswordOpen}
         onClose={() => setIsChangePasswordOpen(false)}
+      />
+
+      <ConfirmModal
+        isOpen={dialogState.isOpen}
+        mode={dialogState.mode}
+        variant={dialogState.variant}
+        title={dialogState.title}
+        message={dialogState.message}
+        loading={dialogState.loading}
+        onConfirm={dialogState.onConfirm}
+        onClose={() => setDialogState((prev) => ({ ...prev, isOpen: false, loading: false }))}
       />
     </div>
   );

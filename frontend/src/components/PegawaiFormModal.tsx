@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { X, UserPlus, GraduationCap, Briefcase } from 'lucide-react';
+import { X, UserPlus, AlertCircle } from 'lucide-react';
 import { ReferencesData } from '../types';
 import { FileUploadField } from './FileUploadField';
+import { CollapsibleSection } from './CollapsibleSection';
 
 interface PegawaiFormModalProps {
   isOpen: boolean;
@@ -16,7 +17,7 @@ export const PegawaiFormModal: React.FC<PegawaiFormModalProps> = ({
   onSubmit,
   references,
 }) => {
-  const [formData, setFormData] = useState<any>({
+  const getInitialFormData = () => ({
     tipe_karyawan: 'DOSEN',
     nama_depan: '',
     nama_tengah: '',
@@ -54,18 +55,36 @@ export const PegawaiFormModal: React.FC<PegawaiFormModalProps> = ({
     link_pddikti: '',
   });
 
+  const [formData, setFormData] = useState<any>(getInitialFormData);
+
   const [loading, setLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   if (!isOpen) return null;
+
+  const sanitizePayload = (raw: Record<string, any>) => {
+    const cleaned: Record<string, any> = {};
+    for (const [key, val] of Object.entries(raw)) {
+      if (typeof val === 'string') {
+        const trimmed = val.trim();
+        cleaned[key] = trimmed === '' ? null : trimmed;
+      } else {
+        cleaned[key] = val;
+      }
+    }
+    return cleaned;
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
+    setErrorMsg(null);
     try {
-      await onSubmit(formData);
+      await onSubmit(sanitizePayload(formData));
+      setFormData(getInitialFormData());
       onClose();
     } catch (err: any) {
-      alert(err.message || 'Gagal menyimpan pegawai');
+      setErrorMsg(err.message || 'Gagal menyimpan pegawai');
     } finally {
       setLoading(false);
     }
@@ -95,9 +114,15 @@ export const PegawaiFormModal: React.FC<PegawaiFormModalProps> = ({
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4 text-xs">
-          {/* Tipe Pegawai & Status Keaktifan */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
-            <div className="sm:col-span-2">
+          {errorMsg && (
+            <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-800 text-xs flex items-center space-x-2">
+              <AlertCircle className="w-4 h-4 text-red-600 shrink-0" />
+              <span>{errorMsg}</span>
+            </div>
+          )}
+          {/* Tipe Pegawai & Status Keaktifan (1 Kolom) */}
+          <div className="space-y-3">
+            <div>
               <label className="block font-bold text-slate-700 mb-1">Tipe / Status Pegawai</label>
               <div className="grid grid-cols-3 gap-2">
                 {['DOSEN', 'TENDIK', 'DOSEN_TIDAK_TETAP'].map((t) => (
@@ -121,7 +146,7 @@ export const PegawaiFormModal: React.FC<PegawaiFormModalProps> = ({
               <select
                 value={formData.status_keaktifan}
                 onChange={(e) => setFormData({ ...formData, status_keaktifan: e.target.value })}
-                className="w-full p-2 border border-slate-200 rounded-xl bg-white font-semibold"
+                className="w-full p-2.5 border border-slate-200 rounded-xl bg-white font-semibold"
               >
                 <option value="AKTIF">AKTIF</option>
                 <option value="CUTI">CUTI</option>
@@ -132,40 +157,44 @@ export const PegawaiFormModal: React.FC<PegawaiFormModalProps> = ({
             </div>
           </div>
 
-          {/* Nama Lengkap & Gelar */}
-          <div className="space-y-2">
+          {/* Nama Lengkap & Gelar (1 Kolom agar tidak terpotong) */}
+          <div className="space-y-3">
             <span className="font-bold text-slate-700 block">Nama dan Gelar Akademik</span>
-            <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
-              <div>
-                <input
-                  type="text"
-                  placeholder="Gelar Depan (e.g. Dr., Prof.)"
-                  value={formData.gelar_depan}
-                  onChange={(e) => setFormData({ ...formData, gelar_depan: e.target.value })}
-                  className="w-full p-2.5 border border-slate-200 rounded-xl"
-                />
-              </div>
-              <div className="sm:col-span-2">
-                <input
-                  type="text"
-                  required
-                  placeholder="Nama Depan *"
-                  value={formData.nama_depan}
-                  onChange={(e) => setFormData({ ...formData, nama_depan: e.target.value })}
-                  className="w-full p-2.5 border border-slate-200 rounded-xl"
-                />
-              </div>
-              <div>
-                <input
-                  type="text"
-                  placeholder="Nama Belakang"
-                  value={formData.nama_belakang}
-                  onChange={(e) => setFormData({ ...formData, nama_belakang: e.target.value })}
-                  className="w-full p-2.5 border border-slate-200 rounded-xl"
-                />
-              </div>
+            <div>
+              <label className="block font-semibold text-slate-700 mb-1">Gelar Depan</label>
+              <input
+                type="text"
+                placeholder="Gelar Depan (e.g. Dr., Prof.)"
+                value={formData.gelar_depan}
+                onChange={(e) => setFormData({ ...formData, gelar_depan: e.target.value })}
+                className="w-full p-2.5 border border-slate-200 rounded-xl"
+              />
             </div>
             <div>
+              <label className="block font-semibold text-slate-700 mb-1">
+                Nama Depan <span className="text-red-500">*</span>
+              </label>
+              <input
+                type="text"
+                required
+                placeholder="Nama Depan *"
+                value={formData.nama_depan}
+                onChange={(e) => setFormData({ ...formData, nama_depan: e.target.value })}
+                className="w-full p-2.5 border border-slate-200 rounded-xl"
+              />
+            </div>
+            <div>
+              <label className="block font-semibold text-slate-700 mb-1">Nama Belakang</label>
+              <input
+                type="text"
+                placeholder="Nama Belakang"
+                value={formData.nama_belakang}
+                onChange={(e) => setFormData({ ...formData, nama_belakang: e.target.value })}
+                className="w-full p-2.5 border border-slate-200 rounded-xl"
+              />
+            </div>
+            <div>
+              <label className="block font-semibold text-slate-700 mb-1">Gelar Belakang</label>
               <input
                 type="text"
                 placeholder="Gelar Belakang (e.g. S.Kom., M.Kom., Ph.D.)"
@@ -176,8 +205,8 @@ export const PegawaiFormModal: React.FC<PegawaiFormModalProps> = ({
             </div>
           </div>
 
-          {/* Identitas Kependudukan */}
-          <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+          {/* Identitas Kependudukan & Pengiriman Berkas Akte di atas No. Akte (1 Kolom) */}
+          <div className="space-y-3">
             <div>
               <label className="block font-semibold text-slate-700 mb-1">NIDN (Khusus Dosen)</label>
               <input
@@ -198,6 +227,12 @@ export const PegawaiFormModal: React.FC<PegawaiFormModalProps> = ({
                 className="w-full p-2.5 border border-slate-200 rounded-xl"
               />
             </div>
+            <FileUploadField
+              label="Unggah Berkas Akte Kelahiran (Opsional)"
+              folder="dokumen"
+              value={formData.file_akte_lahir || ''}
+              onChange={(url) => setFormData({ ...formData, file_akte_lahir: url })}
+            />
             <div>
               <label className="block font-semibold text-slate-700 mb-1">No. Akte Lahir Pegawai</label>
               <input
@@ -221,52 +256,50 @@ export const PegawaiFormModal: React.FC<PegawaiFormModalProps> = ({
             </div>
           </div>
 
-          {/* Kontak & Email */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block font-semibold text-slate-700 mb-1">Email UPITRA Kampus</label>
-              <input
-                type="email"
-                placeholder="nama@upitra.ac.id"
-                value={formData.email_upitra}
-                onChange={(e) => setFormData({ ...formData, email_upitra: e.target.value })}
-                className="w-full p-2.5 border border-slate-200 rounded-xl"
-              />
+          {/* Dropdown Kontak & Email (1 Kolom) */}
+          <CollapsibleSection
+            title="Kontak & Email Kampus"
+            subtitle="Email @upitra.ac.id dan nomor WhatsApp / HP"
+            badge="Opsional"
+          >
+            <div className="space-y-3">
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Email UPITRA Kampus</label>
+                <input
+                  type="email"
+                  placeholder="nama@upitra.ac.id"
+                  value={formData.email_upitra}
+                  onChange={(e) => setFormData({ ...formData, email_upitra: e.target.value })}
+                  className="w-full p-2.5 border border-slate-200 rounded-xl"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">No. WhatsApp / HP</label>
+                <input
+                  type="text"
+                  placeholder="08xxxxxxxxxx"
+                  value={formData.no_hp}
+                  onChange={(e) => setFormData({ ...formData, no_hp: e.target.value })}
+                  className="w-full p-2.5 border border-slate-200 rounded-xl"
+                />
+              </div>
             </div>
-            <div>
-              <label className="block font-semibold text-slate-700 mb-1">No. WhatsApp / HP</label>
-              <input
-                type="text"
-                placeholder="08xxxxxxxxxx"
-                value={formData.no_hp}
-                onChange={(e) => setFormData({ ...formData, no_hp: e.target.value })}
-                className="w-full p-2.5 border border-slate-200 rounded-xl"
-              />
-            </div>
-          </div>
+          </CollapsibleSection>
 
-          <FileUploadField
-            label="Unggah Berkas Akte Kelahiran (Opsional)"
-            folder="dokumen"
-            value={formData.file_akte_lahir || ''}
-            onChange={(url) => setFormData({ ...formData, file_akte_lahir: url })}
-          />
-
-          {/* Field Khusus Dosen */}
+          {/* Dropdown Field Khusus Dosen (1 Kolom) */}
           {(formData.tipe_karyawan === 'DOSEN' || formData.tipe_karyawan === 'DOSEN_TIDAK_TETAP') && (
-            <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-3">
-              <span className="font-bold text-brand-800 flex items-center space-x-1.5">
-                <GraduationCap className="w-4 h-4 text-brand-600" />
-                <span>Atribut Jabatan & Riset Dosen</span>
-              </span>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <CollapsibleSection
+              title="Atribut Jabatan & Riset Dosen"
+              subtitle="Jabatan fungsional, golongan ruang, bidang ilmu & PDDIKTI"
+              badge="Dosen"
+            >
+              <div className="space-y-3">
                 <div>
                   <label className="block font-semibold text-slate-700 mb-1">Jabatan Fungsional</label>
                   <select
                     value={formData.jabatan_akademik || ''}
                     onChange={(e) => setFormData({ ...formData, jabatan_akademik: e.target.value })}
-                    className="w-full p-2 border border-slate-200 rounded-lg bg-white"
+                    className="w-full p-2.5 border border-slate-200 rounded-xl bg-white"
                   >
                     <option value="TENAGA_PENDIDIK">Tenaga Pendidik</option>
                     <option value="ASISTEN_AHLI">Asisten Ahli</option>
@@ -280,7 +313,7 @@ export const PegawaiFormModal: React.FC<PegawaiFormModalProps> = ({
                   <select
                     value={formData.golongan || ''}
                     onChange={(e) => setFormData({ ...formData, golongan: e.target.value })}
-                    className="w-full p-2 border border-slate-200 rounded-lg bg-white"
+                    className="w-full p-2.5 border border-slate-200 rounded-xl bg-white"
                   >
                     <option value="III/a">III/a</option>
                     <option value="III/b">III/b</option>
@@ -324,7 +357,7 @@ export const PegawaiFormModal: React.FC<PegawaiFormModalProps> = ({
                   className="w-full p-2 border border-slate-200 rounded-lg bg-white font-mono text-[11px]"
                 />
               </div>
-            </div>
+            </CollapsibleSection>
           )}
 
           <div className="flex items-center justify-end space-x-3 pt-4 border-t border-slate-100">

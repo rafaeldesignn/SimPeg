@@ -4,12 +4,15 @@ pub mod izin;
 pub mod karyawan;
 pub mod pddikti;
 pub mod presensi;
+pub mod profil;
 pub mod references;
+pub mod riset;
 pub mod sk;
 pub mod stats;
 pub mod upload;
 pub mod voucher;
 
+use axum::extract::DefaultBodyLimit;
 use axum::routing::{delete, get, post, put};
 use axum::Router;
 use sqlx::PgPool;
@@ -49,6 +52,19 @@ pub fn create_router(pool: PgPool) -> Router {
                 .delete(karyawan::delete_karyawan),
         )
         .route("/api/karyawan/:id/dosen", put(karyawan::update_dosen))
+        // Profil & riset milik sendiri (dosen/tendik)
+        .route(
+            "/api/profil/saya",
+            get(profil::get_profil_saya).put(profil::update_profil_saya),
+        )
+        .route(
+            "/api/riset/saya",
+            get(riset::list_my_riset).post(riset::create_riset),
+        )
+        .route(
+            "/api/riset/saya/:id",
+            put(riset::update_riset).delete(riset::delete_riset),
+        )
         // Sub-resources under karyawan
         .route("/api/karyawan/:id/pendidikan", post(karyawan::add_pendidikan))
         .route("/api/pendidikan/:id", delete(karyawan::delete_pendidikan))
@@ -73,7 +89,7 @@ pub fn create_router(pool: PgPool) -> Router {
         .route("/api/info-tambahan/:id", delete(karyawan::delete_info_tambahan))
         // SK endpoints
         .route("/api/sk", get(sk::list_sk).post(sk::create_sk))
-        .route("/api/sk/:id", delete(sk::delete_sk))
+        .route("/api/sk/:id", put(sk::update_sk).delete(sk::delete_sk))
         // PDDikti & Riset Integration endpoints
         .route("/api/pddikti/dosen", get(pddikti::list_pddikti_dosen))
         .route("/api/pddikti/sync-all", post(pddikti::sync_all_pddikti))
@@ -92,8 +108,11 @@ pub fn create_router(pool: PgPool) -> Router {
         .route("/api/voucher/harian", get(voucher::get_voucher_harian))
         .route("/api/voucher/rekap", get(voucher::get_voucher_rekap))
         .route("/api/voucher/config", put(voucher::update_voucher_config))
-        // Upload & Penyimpanan Dokumen Fisik (PDF / Gambar)
-        .route("/api/upload", post(upload::upload_file))
+        // Upload & Penyimpanan Dokumen Fisik (PDF / JPG / PNG, Maks. 2 MB)
+        .route(
+            "/api/upload",
+            post(upload::upload_file).layer(DefaultBodyLimit::max(3 * 1024 * 1024)),
+        )
         .route(
             "/uploads/:folder/:filename",
             get(upload::serve_uploaded_file),

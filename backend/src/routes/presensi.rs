@@ -182,8 +182,22 @@ pub async fn clock_out(
 
 pub async fn get_presensi_today(
     State(pool): State<PgPool>,
-    _auth: AuthUser,
+    auth: AuthUser,
 ) -> Result<impl IntoResponse, AppError> {
+    let scoped_karyawan_id: Option<i32> = if auth.is_admin() {
+        None
+    } else {
+        match auth.karyawan_id {
+            Some(id) => Some(id),
+            None => {
+                return Ok(Json(json!({
+                    "success": true,
+                    "data": Vec::<PresensiWithKaryawan>::new()
+                })));
+            }
+        }
+    };
+
     let rows = sqlx::query(
         r#"
         SELECT
@@ -213,9 +227,11 @@ pub async fn get_presensi_today(
         JOIN karyawan k ON k.id = p.karyawan_id
         LEFT JOIN dosen d ON d.karyawan_id = k.id
         WHERE p.tanggal = CURRENT_DATE
+          AND ($1::int IS NULL OR p.karyawan_id = $1)
         ORDER BY p.jam_masuk ASC
         "#,
     )
+    .bind(scoped_karyawan_id)
     .fetch_all(&pool)
     .await?;
 
@@ -290,9 +306,23 @@ pub async fn get_presensi_summary_today(
 
 pub async fn list_presensi_history(
     State(pool): State<PgPool>,
-    _auth: AuthUser,
+    auth: AuthUser,
     Query(params): Query<PresensiQuery>,
 ) -> Result<impl IntoResponse, AppError> {
+    let effective_karyawan_id: Option<i32> = if auth.is_admin() {
+        params.karyawan_id
+    } else {
+        match auth.karyawan_id {
+            Some(id) => Some(id),
+            None => {
+                return Ok(Json(json!({
+                    "success": true,
+                    "data": Vec::<PresensiWithKaryawan>::new()
+                })));
+            }
+        }
+    };
+
     let rows = sqlx::query(
         r#"
         SELECT
@@ -330,7 +360,7 @@ pub async fn list_presensi_history(
         "#,
     )
     .bind(params.tanggal)
-    .bind(params.karyawan_id)
+    .bind(effective_karyawan_id)
     .bind(params.status)
     .fetch_all(&pool)
     .await?;

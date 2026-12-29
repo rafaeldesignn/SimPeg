@@ -15,7 +15,7 @@ use sqlx::PgPool;
 use std::path::PathBuf;
 use tokio::fs;
 
-const MAX_UPLOAD_BYTES: usize = 10 * 1024 * 1024; // 10 MB
+const MAX_UPLOAD_BYTES: usize = 2 * 1024 * 1024; // 2 MB
 
 fn resolve_upload_root() -> PathBuf {
     if std::path::Path::new("backend").is_dir() {
@@ -62,7 +62,6 @@ fn allowed_extension(filename: &str) -> Option<&'static str> {
         "pdf" => Some("pdf"),
         "png" => Some("png"),
         "jpg" | "jpeg" => Some("jpg"),
-        "webp" => Some("webp"),
         _ => None,
     }
 }
@@ -78,7 +77,6 @@ fn content_type_for_filename(filename: &str) -> &'static str {
         "pdf" => "application/pdf",
         "png" => "image/png",
         "jpg" | "jpeg" => "image/jpeg",
-        "webp" => "image/webp",
         _ => "application/octet-stream",
     }
 }
@@ -112,7 +110,7 @@ pub async fn upload_file(
                 .map_err(|e| AppError::BadRequest(format!("Gagal membaca file: {}", e)))?;
             if bytes.len() > MAX_UPLOAD_BYTES {
                 return Err(AppError::BadRequest(
-                    "Ukuran file melebihi batas maksimal 10 MB.".to_string(),
+                    "Ukuran file melebihi batas maksimal 2 MB.".to_string(),
                 ));
             }
             original_name = Some(fname);
@@ -127,7 +125,7 @@ pub async fn upload_file(
 
     if allowed_extension(&safe_name).is_none() {
         return Err(AppError::BadRequest(
-            "Format file tidak didukung. Gunakan PDF, JPG, PNG, atau WEBP.".to_string(),
+            "Format file tidak didukung. Gunakan PDF, JPG, atau PNG.".to_string(),
         ));
     }
 

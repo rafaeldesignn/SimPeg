@@ -21,6 +21,8 @@ import {
 import { KaryawanDetail, ReferencesData, UserProfile } from '../types';
 import * as api from '../services/api';
 import { FileUploadField } from './FileUploadField';
+import { CollapsibleSection } from './CollapsibleSection';
+import { ConfirmModal } from './ConfirmModal';
 
 interface PegawaiDetailProps {
   detail: KaryawanDetail;
@@ -52,6 +54,31 @@ export const PegawaiDetail: React.FC<PegawaiDetailProps> = ({
   const [subModal, setSubModal] = useState<string | null>(null);
   const [subForm, setSubForm] = useState<any>({});
   const [submitting, setSubmitting] = useState(false);
+  const [dialogState, setDialogState] = useState<{
+    isOpen: boolean;
+    mode: 'confirm' | 'alert';
+    variant: 'danger' | 'warning' | 'info';
+    title: string;
+    message: string;
+    loading?: boolean;
+    onConfirm?: () => Promise<void> | void;
+  }>({
+    isOpen: false,
+    mode: 'confirm',
+    variant: 'danger',
+    title: '',
+    message: '',
+  });
+
+  const showErrorDialog = (title: string, message: string) => {
+    setDialogState({
+      isOpen: true,
+      mode: 'alert',
+      variant: 'warning',
+      title,
+      message,
+    });
+  };
 
   // Inline PDDikti/Riset editor state
   const [editingRiset, setEditingRiset] = useState(false);
@@ -69,13 +96,74 @@ export const PegawaiDetail: React.FC<PegawaiDetailProps> = ({
     !currentUser ||
     currentUser.role === 'ADMIN' ||
     currentUser.karyawan_id === karyawan.id;
+  const canEditBiodata = canEditRiset;
+
+  // Edit Biodata, Akte & Kontak state
+  const [editBiodataOpen, setEditBiodataOpen] = useState(false);
+  const [biodataForm, setBiodataForm] = useState<any>({});
+
+  const openEditBiodata = () => {
+    setBiodataForm({
+      tempat_lahir: karyawan.tempat_lahir || '',
+      tanggal_lahir: karyawan.tanggal_lahir || '',
+      jenis_kelamin: karyawan.jenis_kelamin || '',
+      negara: karyawan.negara || 'Indonesia',
+      no_akte_lahir: karyawan.no_akte_lahir || '',
+      file_akte_lahir: karyawan.file_akte_lahir || '',
+      alamat: karyawan.alamat || '',
+      kota: karyawan.kota || '',
+      provinsi: karyawan.provinsi || '',
+      kode_pos: karyawan.kode_pos || '',
+      email_pribadi: karyawan.email_pribadi || '',
+      no_hp: karyawan.no_hp || '',
+      email_upitra: karyawan.email_upitra || '',
+    });
+    setEditBiodataOpen(true);
+  };
+
+  const handleSaveBiodata = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSubmitting(true);
+    try {
+      const payload: Record<string, string | null> = {};
+      const keys = [
+        'tempat_lahir',
+        'tanggal_lahir',
+        'jenis_kelamin',
+        'negara',
+        'no_akte_lahir',
+        'file_akte_lahir',
+        'alamat',
+        'kota',
+        'provinsi',
+        'kode_pos',
+        'email_pribadi',
+        'no_hp',
+      ];
+      for (const k of keys) {
+        const val = typeof biodataForm[k] === 'string' ? biodataForm[k].trim() : '';
+        payload[k] = val === '' ? null : val;
+      }
+      if (currentUser?.role === 'ADMIN' && typeof biodataForm.email_upitra === 'string') {
+        const emailVal = biodataForm.email_upitra.trim();
+        payload.email_upitra = emailVal === '' ? null : emailVal;
+      }
+      await api.updateKaryawan(karyawan.id, payload);
+      setEditBiodataOpen(false);
+      onRefresh();
+    } catch (err: any) {
+      showErrorDialog('Gagal Menyimpan Biodata', err.message || 'Gagal memperbarui biodata pegawai');
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   const handleStatusKeaktifanChange = async (newStatus: string) => {
     try {
       await api.updateKaryawan(karyawan.id, { status_keaktifan: newStatus });
       onRefresh();
     } catch (err: any) {
-      alert(err.message || 'Gagal memperbarui status keaktifan');
+      showErrorDialog('Gagal Memperbarui Status', err.message || 'Gagal memperbarui status keaktifan');
     }
   };
 
@@ -87,7 +175,7 @@ export const PegawaiDetail: React.FC<PegawaiDetailProps> = ({
       setEditingRiset(false);
       onRefresh();
     } catch (err: any) {
-      alert(err.message || 'Gagal menyimpan tautan PDDikti & Riset');
+      showErrorDialog('Gagal Menyimpan Tautan', err.message || 'Gagal menyimpan tautan PDDikti & Riset');
     } finally {
       setSubmitting(false);
     }
@@ -110,7 +198,10 @@ export const PegawaiDetail: React.FC<PegawaiDetailProps> = ({
       if (subModal === 'pendidikan') {
         const isS1toS3 = ['S1', 'S2', 'S3'].includes(subForm.tingkat || 'S1');
         if (isS1toS3 && isS1S3MaxReached) {
-          alert(`Batas maksimal 8 gelar dari jenjang S1 s/d S3 telah tercapai! (Saat ini: ${countS1S3} gelar).`);
+          showErrorDialog(
+            'Batas Gelar Tercapai',
+            `Batas maksimal 8 gelar dari jenjang S1 s/d S3 telah tercapai! (Saat ini: ${countS1S3} gelar).`
+          );
           setSubmitting(false);
           return;
         }
@@ -130,25 +221,36 @@ export const PegawaiDetail: React.FC<PegawaiDetailProps> = ({
       setSubForm({});
       onRefresh();
     } catch (err: any) {
-      alert(err.message || 'Gagal menyimpan data');
+      showErrorDialog('Gagal Menyimpan Data', err.message || 'Gagal menyimpan data');
     } finally {
       setSubmitting(false);
     }
   };
 
-  const handleDeleteItem = async (type: string, id: number) => {
-    if (!confirm('Apakah Anda yakin ingin menghapus data ini?')) return;
-    try {
-      if (type === 'pendidikan') await api.deletePendidikan(id);
-      if (type === 'kepangkatan') await api.deleteKepangkatan(id);
-      if (type === 'jabatan_fungsional') await api.deleteJabatanFungsional(id);
-      if (type === 'keluarga') await api.deleteKeluarga(id);
-      if (type === 'anak') await api.deleteAnak(id);
-      if (type === 'info_tambahan') await api.deleteInfoTambahan(id);
-      onRefresh();
-    } catch (err: any) {
-      alert(err.message || 'Gagal menghapus data');
-    }
+  const handleDeleteItem = (type: string, id: number) => {
+    setDialogState({
+      isOpen: true,
+      mode: 'confirm',
+      variant: 'danger',
+      title: 'Hapus Data',
+      message: 'Apakah Anda yakin ingin menghapus data ini? Aksi ini tidak dapat dibatalkan.',
+      loading: false,
+      onConfirm: async () => {
+        setDialogState((prev) => ({ ...prev, loading: true }));
+        try {
+          if (type === 'pendidikan') await api.deletePendidikan(id);
+          if (type === 'kepangkatan') await api.deleteKepangkatan(id);
+          if (type === 'jabatan_fungsional') await api.deleteJabatanFungsional(id);
+          if (type === 'keluarga') await api.deleteKeluarga(id);
+          if (type === 'anak') await api.deleteAnak(id);
+          if (type === 'info_tambahan') await api.deleteInfoTambahan(id);
+          setDialogState((prev) => ({ ...prev, isOpen: false, loading: false }));
+          onRefresh();
+        } catch (err: any) {
+          showErrorDialog('Gagal Menghapus Data', err.message || 'Gagal menghapus data');
+        }
+      },
+    });
   };
 
   return (
@@ -159,7 +261,7 @@ export const PegawaiDetail: React.FC<PegawaiDetailProps> = ({
         className="inline-flex items-center space-x-2 text-xs font-semibold text-slate-600 hover:text-brand-600 transition"
       >
         <ArrowLeft className="w-4 h-4" />
-        <span>Kembali ke Daftar Pegawai</span>
+        <span>{currentUser?.role === 'ADMIN' ? 'Kembali ke Daftar Pegawai' : 'Kembali'}</span>
       </button>
 
       {/* Profile Header Card */}
@@ -241,7 +343,7 @@ export const PegawaiDetail: React.FC<PegawaiDetailProps> = ({
         </div>
 
         {/* Tab Navigation */}
-        <div className="mt-6 pt-4 border-t border-slate-100 flex flex-wrap gap-2 text-xs font-semibold">
+        <div className="mt-6 pt-4 border-t border-slate-100 flex items-center gap-1.5 overflow-x-auto pb-1 text-xs font-semibold">
           {[
             { id: 'biodata', label: 'Biodata & Akte', icon: Users },
             { id: 'pendidikan', label: `Pendidikan (${pendidikan.length}) [S1–S3: ${countS1S3}/8]`, icon: GraduationCap },
@@ -257,13 +359,13 @@ export const PegawaiDetail: React.FC<PegawaiDetailProps> = ({
               <button
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id as any)}
-                className={`inline-flex items-center space-x-2 px-3.5 py-2 rounded-xl transition ${
+                className={`inline-flex items-center space-x-1.5 px-3 py-2 rounded-xl transition whitespace-nowrap shrink-0 ${
                   isActive
                     ? 'bg-brand-600 text-white shadow-sm shadow-brand-600/30 font-bold'
                     : 'bg-slate-50 text-slate-600 hover:bg-slate-100'
                 }`}
               >
-                <Icon className="w-3.5 h-3.5" />
+                <Icon className="w-3.5 h-3.5 shrink-0" />
                 <span>{tab.label}</span>
               </button>
             );
@@ -275,9 +377,21 @@ export const PegawaiDetail: React.FC<PegawaiDetailProps> = ({
       {activeTab === 'biodata' && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
-            <h3 className="font-bold text-slate-900 text-sm border-b border-slate-100 pb-2">
-              Data Pribadi Pegawai
-            </h3>
+            <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-2">
+              <h3 className="font-bold text-slate-900 text-sm">
+                Data Pribadi Pegawai
+              </h3>
+              {canEditBiodata && (
+                <button
+                  type="button"
+                  onClick={openEditBiodata}
+                  className="inline-flex items-center space-x-1.5 text-[11px] font-semibold text-brand-700 bg-brand-50 hover:bg-brand-100 border border-brand-200 px-2.5 py-1 rounded-lg transition"
+                >
+                  <Edit3 className="w-3 h-3" />
+                  <span>Lengkapi / Edit</span>
+                </button>
+              )}
+            </div>
             <div className="grid grid-cols-2 gap-4 text-xs">
               <div>
                 <span className="text-slate-400 block">Tempat, Tanggal Lahir</span>
@@ -303,9 +417,20 @@ export const PegawaiDetail: React.FC<PegawaiDetailProps> = ({
 
             {/* Akte Lahir Dosen / Pegawai */}
             <div className="pt-3 border-t border-slate-100">
-              <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block mb-2">
-                Akte Kelahiran Pegawai
-              </span>
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">
+                  Akte Kelahiran Pegawai
+                </span>
+                {canEditBiodata && (!karyawan.no_akte_lahir || !karyawan.file_akte_lahir) && (
+                  <button
+                    type="button"
+                    onClick={openEditBiodata}
+                    className="text-[11px] font-semibold text-brand-600 hover:underline"
+                  >
+                    + Lengkapi Akte
+                  </button>
+                )}
+              </div>
               <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 grid grid-cols-2 gap-3 text-xs">
                 <div>
                   <span className="text-slate-400 block text-[11px]">Nomor Akte Lahir:</span>
@@ -344,9 +469,21 @@ export const PegawaiDetail: React.FC<PegawaiDetailProps> = ({
           </div>
 
           <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
-            <h3 className="font-bold text-slate-900 text-sm border-b border-slate-100 pb-2">
-              Kontak & Komunikasi
-            </h3>
+            <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-2">
+              <h3 className="font-bold text-slate-900 text-sm">
+                Kontak & Komunikasi
+              </h3>
+              {canEditBiodata && (
+                <button
+                  type="button"
+                  onClick={openEditBiodata}
+                  className="inline-flex items-center space-x-1.5 text-[11px] font-semibold text-brand-700 bg-brand-50 hover:bg-brand-100 border border-brand-200 px-2.5 py-1 rounded-lg transition"
+                >
+                  <Edit3 className="w-3 h-3" />
+                  <span>Edit Kontak</span>
+                </button>
+              )}
+            </div>
             <div className="space-y-3 text-xs">
               <div>
                 <span className="text-slate-400 block">Email Institusi (UPITRA)</span>
@@ -1209,16 +1346,6 @@ export const PegawaiDetail: React.FC<PegawaiDetailProps> = ({
                     </select>
                   </div>
                   <div>
-                    <label className="block font-semibold text-slate-700 mb-1">Gelar Akademik (e.g. S.Kom., M.T., Ph.D., Dr.)</label>
-                    <input
-                      type="text"
-                      placeholder="Singkatan gelar akademik yang diperoleh"
-                      value={subForm.gelar_akademik || ''}
-                      onChange={(e) => setSubForm({ ...subForm, gelar_akademik: e.target.value })}
-                      className="w-full p-2 border border-slate-200 rounded-lg font-medium"
-                    />
-                  </div>
-                  <div>
                     <label className="block font-semibold text-slate-700 mb-1">Nama Lembaga / Sekolah / Universitas</label>
                     <input
                       type="text"
@@ -1228,38 +1355,6 @@ export const PegawaiDetail: React.FC<PegawaiDetailProps> = ({
                       onChange={(e) => setSubForm({ ...subForm, universitas: e.target.value })}
                       className="w-full p-2 border border-slate-200 rounded-lg"
                     />
-                  </div>
-                  <div>
-                    <label className="block font-semibold text-slate-700 mb-1">Jurusan / Bidang Studi</label>
-                    <input
-                      type="text"
-                      placeholder="e.g. Ilmu Komputer / Teknik Elektro"
-                      value={subForm.jurusan || ''}
-                      onChange={(e) => setSubForm({ ...subForm, jurusan: e.target.value })}
-                      className="w-full p-2 border border-slate-200 rounded-lg"
-                    />
-                  </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    <div>
-                      <label className="block font-semibold text-slate-700 mb-1">Tahun Lulus</label>
-                      <input
-                        type="number"
-                        placeholder="e.g. 2023"
-                        value={subForm.tahun_selesai || ''}
-                        onChange={(e) => setSubForm({ ...subForm, tahun_selesai: parseInt(e.target.value) || null })}
-                        className="w-full p-2 border border-slate-200 rounded-lg"
-                      />
-                    </div>
-                    <div>
-                      <label className="block font-semibold text-slate-700 mb-1">No. Ijazah</label>
-                      <input
-                        type="text"
-                        placeholder="Nomor Ijazah"
-                        value={subForm.no_ijazah || ''}
-                        onChange={(e) => setSubForm({ ...subForm, no_ijazah: e.target.value })}
-                        className="w-full p-2 border border-slate-200 rounded-lg"
-                      />
-                    </div>
                   </div>
                   <FileUploadField
                     label="Unggah Berkas Ijazah (PDF/Scan)"
@@ -1273,6 +1368,54 @@ export const PegawaiDetail: React.FC<PegawaiDetailProps> = ({
                     value={subForm.transkrip_nilai || ''}
                     onChange={(url) => setSubForm({ ...subForm, transkrip_nilai: url })}
                   />
+                  <CollapsibleSection
+                    title="Detail Tambahan Pendidikan"
+                    subtitle="Gelar akademik, jurusan, tahun lulus & nomor ijazah"
+                    badge="Opsional"
+                  >
+                    <div>
+                      <label className="block font-semibold text-slate-700 mb-1">Gelar Akademik (e.g. S.Kom., M.T., Ph.D., Dr.)</label>
+                      <input
+                        type="text"
+                        placeholder="Singkatan gelar akademik yang diperoleh"
+                        value={subForm.gelar_akademik || ''}
+                        onChange={(e) => setSubForm({ ...subForm, gelar_akademik: e.target.value })}
+                        className="w-full p-2 border border-slate-200 rounded-lg font-medium"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-semibold text-slate-700 mb-1">Jurusan / Bidang Studi</label>
+                      <input
+                        type="text"
+                        placeholder="e.g. Ilmu Komputer / Teknik Elektro"
+                        value={subForm.jurusan || ''}
+                        onChange={(e) => setSubForm({ ...subForm, jurusan: e.target.value })}
+                        className="w-full p-2 border border-slate-200 rounded-lg"
+                      />
+                    </div>
+                    <div className="space-y-3">
+                      <div>
+                        <label className="block font-semibold text-slate-700 mb-1">Tahun Lulus</label>
+                        <input
+                          type="number"
+                          placeholder="e.g. 2023"
+                          value={subForm.tahun_selesai || ''}
+                          onChange={(e) => setSubForm({ ...subForm, tahun_selesai: parseInt(e.target.value) || null })}
+                          className="w-full p-2 border border-slate-200 rounded-lg"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-semibold text-slate-700 mb-1">No. Ijazah</label>
+                        <input
+                          type="text"
+                          placeholder="Nomor Ijazah"
+                          value={subForm.no_ijazah || ''}
+                          onChange={(e) => setSubForm({ ...subForm, no_ijazah: e.target.value })}
+                          className="w-full p-2 border border-slate-200 rounded-lg"
+                        />
+                      </div>
+                    </div>
+                  </CollapsibleSection>
                 </>
               )}
 
@@ -1293,32 +1436,38 @@ export const PegawaiDetail: React.FC<PegawaiDetailProps> = ({
                       <option value="PROFESOR">Profesor</option>
                     </select>
                   </div>
-                  <div>
-                    <label className="block font-semibold text-slate-700 mb-1">Angka Kredit (KUM)</label>
-                    <input
-                      type="number"
-                      step="0.01"
-                      placeholder="e.g. 150.00"
-                      value={subForm.angka_kredit || ''}
-                      onChange={(e) => setSubForm({ ...subForm, angka_kredit: e.target.value })}
-                      className="w-full p-2 border border-slate-200 rounded-lg"
-                    />
-                  </div>
-                  <div>
-                    <label className="block font-semibold text-slate-700 mb-1">TMT (Terhitung Mulai Tanggal)</label>
-                    <input
-                      type="date"
-                      value={subForm.tmt || ''}
-                      onChange={(e) => setSubForm({ ...subForm, tmt: e.target.value })}
-                      className="w-full p-2 border border-slate-200 rounded-lg"
-                    />
-                  </div>
                   <FileUploadField
                     label="Unggah SK Jafung (PDF/Scan)"
                     folder="sk"
                     value={subForm.file_sk || ''}
                     onChange={(url) => setSubForm({ ...subForm, file_sk: url })}
                   />
+                  <CollapsibleSection
+                    title="Detail Tambahan Jafung"
+                    subtitle="Angka kredit (KUM) dan tanggal TMT"
+                    badge="Opsional"
+                  >
+                    <div>
+                      <label className="block font-semibold text-slate-700 mb-1">Angka Kredit (KUM)</label>
+                      <input
+                        type="number"
+                        step="0.01"
+                        placeholder="e.g. 150.00"
+                        value={subForm.angka_kredit || ''}
+                        onChange={(e) => setSubForm({ ...subForm, angka_kredit: e.target.value })}
+                        className="w-full p-2 border border-slate-200 rounded-lg"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-semibold text-slate-700 mb-1">TMT (Terhitung Mulai Tanggal)</label>
+                      <input
+                        type="date"
+                        value={subForm.tmt || ''}
+                        onChange={(e) => setSubForm({ ...subForm, tmt: e.target.value })}
+                        className="w-full p-2 border border-slate-200 rounded-lg"
+                      />
+                    </div>
+                  </CollapsibleSection>
                 </>
               )}
 
@@ -1346,21 +1495,27 @@ export const PegawaiDetail: React.FC<PegawaiDetailProps> = ({
                       className="w-full p-2 border border-slate-200 rounded-lg"
                     />
                   </div>
-                  <div>
-                    <label className="block font-semibold text-slate-700 mb-1">TMT</label>
-                    <input
-                      type="date"
-                      value={subForm.tmt || ''}
-                      onChange={(e) => setSubForm({ ...subForm, tmt: e.target.value })}
-                      className="w-full p-2 border border-slate-200 rounded-lg"
-                    />
-                  </div>
                   <FileUploadField
                     label="Unggah SK Kepangkatan (PDF/Scan)"
                     folder="sk"
                     value={subForm.file_sk || ''}
                     onChange={(url) => setSubForm({ ...subForm, file_sk: url })}
                   />
+                  <CollapsibleSection
+                    title="Detail Tambahan Kepangkatan"
+                    subtitle="Tanggal TMT SK kepangkatan"
+                    badge="Opsional"
+                  >
+                    <div>
+                      <label className="block font-semibold text-slate-700 mb-1">TMT</label>
+                      <input
+                        type="date"
+                        value={subForm.tmt || ''}
+                        onChange={(e) => setSubForm({ ...subForm, tmt: e.target.value })}
+                        className="w-full p-2 border border-slate-200 rounded-lg"
+                      />
+                    </div>
+                  </CollapsibleSection>
                 </>
               )}
 
@@ -1426,53 +1581,59 @@ export const PegawaiDetail: React.FC<PegawaiDetailProps> = ({
                       className="w-full p-2 border border-slate-200 rounded-lg"
                     />
                   </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    <div>
-                      <label className="block font-semibold text-slate-700 mb-1">NIK Pasangan</label>
-                      <input
-                        type="text"
-                        placeholder="16 digit NIK"
-                        value={subForm.nik_pasangan || ''}
-                        onChange={(e) => setSubForm({ ...subForm, nik_pasangan: e.target.value })}
-                        className="w-full p-2 border border-slate-200 rounded-lg font-mono"
-                      />
-                    </div>
-                    <div>
-                      <label className="block font-semibold text-slate-700 mb-1">Pekerjaan</label>
-                      <input
-                        type="text"
-                        placeholder="e.g. Guru / PNS / Karyawan Swasta"
-                        value={subForm.pekerjaan || ''}
-                        onChange={(e) => setSubForm({ ...subForm, pekerjaan: e.target.value })}
-                        className="w-full p-2 border border-slate-200 rounded-lg"
-                      />
-                    </div>
-                  </div>
-                  <div>
-                    <label className="block font-semibold text-slate-700 mb-1">No. Surat / Buku Nikah</label>
-                    <input
-                      type="text"
-                      placeholder="Nomor Akta / Buku Nikah KUA"
-                      value={subForm.no_surat_nikah || ''}
-                      onChange={(e) => setSubForm({ ...subForm, no_surat_nikah: e.target.value })}
-                      className="w-full p-2 border border-slate-200 rounded-lg"
-                    />
-                  </div>
-                  <div>
-                    <label className="block font-semibold text-slate-700 mb-1">Tanggal Menikah</label>
-                    <input
-                      type="date"
-                      value={subForm.tanggal_menikah || ''}
-                      onChange={(e) => setSubForm({ ...subForm, tanggal_menikah: e.target.value })}
-                      className="w-full p-2 border border-slate-200 rounded-lg"
-                    />
-                  </div>
                   <FileUploadField
                     label="Unggah Berkas Surat/Buku Nikah (PDF/Scan)"
                     folder="dokumen"
                     value={subForm.file_surat_nikah || ''}
                     onChange={(url) => setSubForm({ ...subForm, file_surat_nikah: url })}
                   />
+                  <CollapsibleSection
+                    title="Detail Tambahan Pasangan"
+                    subtitle="NIK, pekerjaan, nomor buku nikah & tanggal menikah"
+                    badge="Opsional"
+                  >
+                    <div className="space-y-3">
+                      <div>
+                        <label className="block font-semibold text-slate-700 mb-1">NIK Pasangan</label>
+                        <input
+                          type="text"
+                          placeholder="16 digit NIK"
+                          value={subForm.nik_pasangan || ''}
+                          onChange={(e) => setSubForm({ ...subForm, nik_pasangan: e.target.value })}
+                          className="w-full p-2 border border-slate-200 rounded-lg font-mono"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-semibold text-slate-700 mb-1">Pekerjaan</label>
+                        <input
+                          type="text"
+                          placeholder="e.g. Guru / PNS / Karyawan Swasta"
+                          value={subForm.pekerjaan || ''}
+                          onChange={(e) => setSubForm({ ...subForm, pekerjaan: e.target.value })}
+                          className="w-full p-2 border border-slate-200 rounded-lg"
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <label className="block font-semibold text-slate-700 mb-1">No. Surat / Buku Nikah</label>
+                      <input
+                        type="text"
+                        placeholder="Nomor Akta / Buku Nikah KUA"
+                        value={subForm.no_surat_nikah || ''}
+                        onChange={(e) => setSubForm({ ...subForm, no_surat_nikah: e.target.value })}
+                        className="w-full p-2 border border-slate-200 rounded-lg"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-semibold text-slate-700 mb-1">Tanggal Menikah</label>
+                      <input
+                        type="date"
+                        value={subForm.tanggal_menikah || ''}
+                        onChange={(e) => setSubForm({ ...subForm, tanggal_menikah: e.target.value })}
+                        className="w-full p-2 border border-slate-200 rounded-lg"
+                      />
+                    </div>
+                  </CollapsibleSection>
                 </>
               )}
 
@@ -1490,7 +1651,7 @@ export const PegawaiDetail: React.FC<PegawaiDetailProps> = ({
                       className="w-full p-2 border border-slate-200 rounded-lg"
                     />
                   </div>
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="space-y-3">
                     <div>
                       <label className="block font-semibold text-slate-700 mb-1">Jenis Kelamin</label>
                       <select
@@ -1515,43 +1676,49 @@ export const PegawaiDetail: React.FC<PegawaiDetailProps> = ({
                       </select>
                     </div>
                   </div>
-                  <div>
-                    <label className="block font-semibold text-slate-700 mb-1">Nomor Akte Kelahiran</label>
-                    <input
-                      type="text"
-                      placeholder="Nomor Akte Lahir dari Disdukcapil"
-                      value={subForm.no_akte_lahir || ''}
-                      onChange={(e) => setSubForm({ ...subForm, no_akte_lahir: e.target.value })}
-                      className="w-full p-2 border border-slate-200 rounded-lg font-mono"
-                    />
-                  </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    <div>
-                      <label className="block font-semibold text-slate-700 mb-1">Tempat Lahir</label>
-                      <input
-                        type="text"
-                        placeholder="Kota lahir"
-                        value={subForm.tempat_lahir || ''}
-                        onChange={(e) => setSubForm({ ...subForm, tempat_lahir: e.target.value })}
-                        className="w-full p-2 border border-slate-200 rounded-lg"
-                      />
-                    </div>
-                    <div>
-                      <label className="block font-semibold text-slate-700 mb-1">Tanggal Lahir</label>
-                      <input
-                        type="date"
-                        value={subForm.tanggal_lahir || ''}
-                        onChange={(e) => setSubForm({ ...subForm, tanggal_lahir: e.target.value })}
-                        className="w-full p-2 border border-slate-200 rounded-lg"
-                      />
-                    </div>
-                  </div>
                   <FileUploadField
                     label="Unggah Berkas Akte Lahir Anak (PDF/Scan)"
                     folder="dokumen"
                     value={subForm.file_akte || ''}
                     onChange={(url) => setSubForm({ ...subForm, file_akte: url })}
                   />
+                  <CollapsibleSection
+                    title="Detail Tambahan Anak"
+                    subtitle="Nomor akte kelahiran, tempat & tanggal lahir"
+                    badge="Opsional"
+                  >
+                    <div>
+                      <label className="block font-semibold text-slate-700 mb-1">Nomor Akte Kelahiran</label>
+                      <input
+                        type="text"
+                        placeholder="Nomor Akte Lahir dari Disdukcapil"
+                        value={subForm.no_akte_lahir || ''}
+                        onChange={(e) => setSubForm({ ...subForm, no_akte_lahir: e.target.value })}
+                        className="w-full p-2 border border-slate-200 rounded-lg font-mono"
+                      />
+                    </div>
+                    <div className="space-y-3">
+                      <div>
+                        <label className="block font-semibold text-slate-700 mb-1">Tempat Lahir</label>
+                        <input
+                          type="text"
+                          placeholder="Kota lahir"
+                          value={subForm.tempat_lahir || ''}
+                          onChange={(e) => setSubForm({ ...subForm, tempat_lahir: e.target.value })}
+                          className="w-full p-2 border border-slate-200 rounded-lg"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-semibold text-slate-700 mb-1">Tanggal Lahir</label>
+                        <input
+                          type="date"
+                          value={subForm.tanggal_lahir || ''}
+                          onChange={(e) => setSubForm({ ...subForm, tanggal_lahir: e.target.value })}
+                          className="w-full p-2 border border-slate-200 rounded-lg"
+                        />
+                      </div>
+                    </div>
+                  </CollapsibleSection>
                 </>
               )}
 
@@ -1575,6 +1742,197 @@ export const PegawaiDetail: React.FC<PegawaiDetailProps> = ({
           </div>
         </div>
       )}
+
+      {/* Edit Biodata, Akte & Kontak Modal */}
+      {editBiodataOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl space-y-4 max-h-[90vh] overflow-y-auto my-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div>
+                <h3 className="font-bold text-slate-900 text-sm">Lengkapi Biodata, Akte & Kontak</h3>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  Perbarui data yang masih kosong atau belum diunggah pada profil ini.
+                </p>
+              </div>
+            </div>
+
+            <form onSubmit={handleSaveBiodata} className="space-y-4 text-xs">
+              <div className="space-y-3">
+                <h4 className="font-bold text-slate-800 text-[11px] uppercase tracking-wider">Data Pribadi</h4>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Tempat Lahir</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Surakarta"
+                    value={biodataForm.tempat_lahir || ''}
+                    onChange={(e) => setBiodataForm({ ...biodataForm, tempat_lahir: e.target.value })}
+                    className="w-full p-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-500"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Tanggal Lahir</label>
+                  <input
+                    type="date"
+                    value={biodataForm.tanggal_lahir || ''}
+                    onChange={(e) => setBiodataForm({ ...biodataForm, tanggal_lahir: e.target.value })}
+                    className="w-full p-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-500"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Jenis Kelamin</label>
+                  <select
+                    value={biodataForm.jenis_kelamin || ''}
+                    onChange={(e) => setBiodataForm({ ...biodataForm, jenis_kelamin: e.target.value })}
+                    className="w-full p-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-500"
+                  >
+                    <option value="">-- Pilih Jenis Kelamin --</option>
+                    <option value="L">Laki-laki</option>
+                    <option value="P">Perempuan</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Kewarganegaraan</label>
+                  <input
+                    type="text"
+                    placeholder="Indonesia"
+                    value={biodataForm.negara || ''}
+                    onChange={(e) => setBiodataForm({ ...biodataForm, negara: e.target.value })}
+                    className="w-full p-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-500"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-3 pt-3 border-t border-slate-100">
+                <h4 className="font-bold text-slate-800 text-[11px] uppercase tracking-wider">Akte Kelahiran Pegawai</h4>
+                <FileUploadField
+                  label="Unggah Berkas Akte Kelahiran (PDF/JPG/PNG, Maks. 2 MB)"
+                  folder="dokumen"
+                  value={biodataForm.file_akte_lahir || ''}
+                  onChange={(url) => setBiodataForm({ ...biodataForm, file_akte_lahir: url })}
+                />
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Nomor Akte Lahir</label>
+                  <input
+                    type="text"
+                    placeholder="Nomor Akte Kelahiran dari Disdukcapil"
+                    value={biodataForm.no_akte_lahir || ''}
+                    onChange={(e) => setBiodataForm({ ...biodataForm, no_akte_lahir: e.target.value })}
+                    className="w-full p-2 border border-slate-200 rounded-lg font-mono focus:outline-none focus:ring-2 focus:ring-brand-500"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-3 pt-3 border-t border-slate-100">
+                <h4 className="font-bold text-slate-800 text-[11px] uppercase tracking-wider">Alamat Domisili</h4>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Alamat Lengkap</label>
+                  <textarea
+                    rows={2}
+                    placeholder="Nama jalan, RT/RW, kelurahan, kecamatan"
+                    value={biodataForm.alamat || ''}
+                    onChange={(e) => setBiodataForm({ ...biodataForm, alamat: e.target.value })}
+                    className="w-full p-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-500"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Kota / Kabupaten</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Surakarta"
+                    value={biodataForm.kota || ''}
+                    onChange={(e) => setBiodataForm({ ...biodataForm, kota: e.target.value })}
+                    className="w-full p-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-500"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Provinsi</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Jawa Tengah"
+                    value={biodataForm.provinsi || ''}
+                    onChange={(e) => setBiodataForm({ ...biodataForm, provinsi: e.target.value })}
+                    className="w-full p-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-500"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Kode Pos</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. 57126"
+                    value={biodataForm.kode_pos || ''}
+                    onChange={(e) => setBiodataForm({ ...biodataForm, kode_pos: e.target.value })}
+                    className="w-full p-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-500"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-3 pt-3 border-t border-slate-100">
+                <h4 className="font-bold text-slate-800 text-[11px] uppercase tracking-wider">Kontak & Komunikasi</h4>
+                {currentUser?.role === 'ADMIN' && (
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">Email Institusi (UPITRA)</label>
+                    <input
+                      type="email"
+                      placeholder="nama@upitra.ac.id"
+                      value={biodataForm.email_upitra || ''}
+                      onChange={(e) => setBiodataForm({ ...biodataForm, email_upitra: e.target.value })}
+                      className="w-full p-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-500"
+                    />
+                  </div>
+                )}
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Email Pribadi</label>
+                  <input
+                    type="email"
+                    placeholder="nama@gmail.com"
+                    value={biodataForm.email_pribadi || ''}
+                    onChange={(e) => setBiodataForm({ ...biodataForm, email_pribadi: e.target.value })}
+                    className="w-full p-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-500"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Nomor WhatsApp / HP</label>
+                  <input
+                    type="tel"
+                    placeholder="0812xxxxxxxx"
+                    value={biodataForm.no_hp || ''}
+                    onChange={(e) => setBiodataForm({ ...biodataForm, no_hp: e.target.value })}
+                    className="w-full p-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-500"
+                  />
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end space-x-2 pt-3 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setEditBiodataOpen(false)}
+                  className="px-3.5 py-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 font-medium"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="px-4 py-1.5 rounded-lg bg-brand-600 text-white font-semibold hover:bg-brand-700 disabled:opacity-50"
+                >
+                  {submitting ? 'Menyimpan...' : 'Simpan Biodata'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      <ConfirmModal
+        isOpen={dialogState.isOpen}
+        mode={dialogState.mode}
+        variant={dialogState.variant}
+        title={dialogState.title}
+        message={dialogState.message}
+        loading={dialogState.loading}
+        onConfirm={dialogState.onConfirm}
+        onClose={() => setDialogState((prev) => ({ ...prev, isOpen: false, loading: false }))}
+      />
     </div>
   );
 };

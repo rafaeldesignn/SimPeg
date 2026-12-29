@@ -17,13 +17,19 @@ import {
   ShieldCheck,
   User,
   LogOut,
+  FileText,
+  Link2,
+  ExternalLink,
+  Globe,
 } from 'lucide-react';
 import {
   DashboardStats,
-  KaryawanSummary,
+  Dosen,
   PresensiSummaryToday,
   PresensiWithKaryawan,
   UserProfile,
+  PengajuanIzinItem,
+  RisetPenelitianItem,
 } from '../types';
 import * as api from '../services/api';
 
@@ -35,6 +41,9 @@ interface DashboardProps {
   onNavigateToSk: () => void;
   onNavigateToPresensi?: () => void;
   onSelectKaryawan?: (id: number) => void;
+  onNavigateToIzin?: () => void;
+  onNavigateToRiset?: () => void;
+  onViewMyProfile?: () => void;
 }
 
 type AttendanceTab = 'sudah_clock_in' | 'tepat_waktu' | 'terlambat' | 'belum_masuk';
@@ -47,31 +56,34 @@ export const Dashboard: React.FC<DashboardProps> = ({
   onNavigateToSk,
   onNavigateToPresensi,
   onSelectKaryawan,
+  onNavigateToIzin,
+  onNavigateToRiset,
+  onViewMyProfile,
 }) => {
   const isAdmin = currentUser?.role === 'ADMIN';
 
   const [todaySummary, setTodaySummary] = useState<PresensiSummaryToday | null>(null);
   const [presensiToday, setPresensiToday] = useState<PresensiWithKaryawan[]>([]);
-  const [allKaryawan, setAllKaryawan] = useState<KaryawanSummary[]>([]);
   const [attendanceLoading, setAttendanceLoading] = useState(false);
   const [activeTab, setActiveTab] = useState<AttendanceTab>('sudah_clock_in');
   const [attendanceSearch, setAttendanceSearch] = useState('');
   const [quickActionLoading, setQuickActionLoading] = useState(false);
   const [quickFeedback, setQuickFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [izinList, setIzinList] = useState<PengajuanIzinItem[]>([]);
+  const [izinLoading, setIzinLoading] = useState(false);
+  const [myRiset, setMyRiset] = useState<RisetPenelitianItem[]>([]);
+  const [myDosenProfile, setMyDosenProfile] = useState<Dosen | null>(null);
+  const [myNidn, setMyNidn] = useState<string | null>(null);
 
   const loadAttendanceData = async () => {
     setAttendanceLoading(true);
     try {
-      const [sum, todayList, karyawanRes] = await Promise.all([
+      const [sum, todayList] = await Promise.all([
         api.fetchPresensiSummaryToday(),
         api.fetchPresensiToday(),
-        isAdmin ? api.fetchKaryawanList({ limit: 200 }) : Promise.resolve({ items: [], total: 0 }),
       ]);
       setTodaySummary(sum);
       setPresensiToday(todayList);
-      if (isAdmin) {
-        setAllKaryawan(karyawanRes.items);
-      }
     } catch (err) {
       console.error('Gagal memuat ringkasan presensi dashboard:', err);
     } finally {
@@ -83,21 +95,139 @@ export const Dashboard: React.FC<DashboardProps> = ({
     loadAttendanceData();
   }, [isAdmin]);
 
-  const formatNamaKaryawan = (k: KaryawanSummary) => {
-    const parts: string[] = [];
-    if (k.gelar_depan) parts.push(`${k.gelar_depan} `);
-    const middle = k.nama_tengah ? ` ${k.nama_tengah}` : '';
-    const last = k.nama_belakang ? ` ${k.nama_belakang}` : '';
-    parts.push(`${k.nama_depan}${middle}${last}`);
-    if (k.gelar_belakang) parts.push(`, ${k.gelar_belakang}`);
-    return parts.join('');
+  // Fetch izin/cuti submissions for the personal (dosen/tendik) dashboard
+  useEffect(() => {
+    const fetchIzinForUser = async () => {
+      if (isAdmin || !currentUser?.karyawan_id) {
+        setIzinList([]);
+        return;
+      }
+      setIzinLoading(true);
+      try {
+        const list = await api.fetchIzinList({ karyawan_id: currentUser.karyawan_id });
+        setIzinList(list);
+      } catch (err) {
+        console.error('Gagal memuat pengajuan izin/cuti:', err);
+        setIzinList([]);
+      } finally {
+        setIzinLoading(false);
+      }
+    };
+    fetchIzinForUser();
+  }, [isAdmin, currentUser?.karyawan_id]);
+
+  const refreshMyRisetAndLinks = async () => {
+    if (isAdmin || !currentUser?.karyawan_id) {
+      setMyRiset([]);
+      setMyDosenProfile(null);
+      setMyNidn(null);
+      return;
+    }
+    try {
+      const [risetData, detail] = await Promise.all([
+        api.fetchMyRiset(),
+        api.fetchKaryawanDetail(currentUser.karyawan_id),
+      ]);
+      setMyRiset(risetData);
+      setMyDosenProfile(detail?.dosen || null);
+      setMyNidn(detail?.karyawan?.nidn || null);
+    } catch (err) {
+      console.error('Gagal memuat riset & tautan saya:', err);
+      setMyRiset([]);
+    }
   };
 
-  // Attendance breakdown for Admin
-  const clockedInIds = new Set(presensiToday.map((p) => p.karyawan_id));
+  useEffect(() => {
+    refreshMyRisetAndLinks();
+  }, [isAdmin, currentUser?.karyawan_id]);
+
+  const buildPortalHref = (val: string | null | undefined, type: 'scopus' | 'orcid' | 'url') => {
+    if (!val) return '';
+    if (val.startsWith('http://') || val.startsWith('https://')) return val;
+    if (type === 'orcid') return `https://orcid.org/${encodeURIComponent(val)}`;
+    if (type === 'scopus') return `https://www.scopus.com/authid/detail.uri?authorId=${encodeURIComponent(val)}`;
+    return val;
+  };
+
+  const myPortalLinks = [
+    {
+      label: 'PDDikti',
+      url:
+        myDosenProfile?.link_pddikti ||
+        (myNidn
+          ? `https://pddikti.kemdiktisaintek.go.id/search/${encodeURIComponent(myNidn)}`
+          : ''),
+      cls: 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100',
+    },
+    {
+      label: 'SINTA',
+      url: buildPortalHref(myDosenProfile?.link_sinta, 'url'),
+      cls: 'bg-sky-50 text-sky-800 border-sky-200 hover:bg-sky-100',
+    },
+    {
+      label: 'Scholar',
+      url: buildPortalHref(myDosenProfile?.link_google_scholar, 'url'),
+      cls: 'bg-indigo-50 text-indigo-800 border-indigo-200 hover:bg-indigo-100',
+    },
+    {
+      label: 'Scopus',
+      url: buildPortalHref(myDosenProfile?.link_scopus, 'scopus'),
+      cls: 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100',
+    },
+    {
+      label: 'ORCID',
+      url: buildPortalHref(myDosenProfile?.link_orcid, 'orcid'),
+      cls: 'bg-lime-50 text-lime-800 border-lime-200 hover:bg-lime-100',
+    },
+    {
+      label: 'Garuda',
+      url: buildPortalHref(myDosenProfile?.garuda, 'url'),
+      cls: 'bg-rose-50 text-rose-800 border-rose-200 hover:bg-rose-100',
+    },
+  ].filter((item) => Boolean(item.url));
+
+  const totalIzin = izinList.length;
+  const pendingIzin = izinList.filter((i) => i.status_approval === 'MENUNGGU').length;
+  const approvedIzin = izinList.filter((i) => i.status_approval === 'DISETUJUI').length;
+  const rejectedIzin = izinList.filter((i) => i.status_approval === 'DITOLAK').length;
+  const latestIzin = izinList.length > 0 ? izinList[0] : undefined;
+
+  const izinStatusText = latestIzin
+    ? latestIzin.status_approval === 'DISETUJUI'
+      ? 'Disetujui'
+      : latestIzin.status_approval === 'DITOLAK'
+        ? 'Ditolak'
+        : 'Menunggu'
+    : 'Belum Ada Pengajuan';
+
+  const izinStatusColor = latestIzin
+    ? latestIzin.status_approval === 'DISETUJUI'
+      ? 'text-emerald-700'
+      : latestIzin.status_approval === 'DITOLAK'
+        ? 'text-rose-700'
+        : 'text-amber-700'
+    : 'text-slate-600';
+
+  const labelRisetStatus = (status: string) => {
+    const val = status.toUpperCase();
+    return val === 'PUBLISHED' || val === 'TERPUBLIKASI' ? 'Terpublikasi' : status;
+  };
+
+  const risetStatusColor = (status: string) => {
+    const val = status.toUpperCase();
+    return val === 'PUBLISHED' || val === 'TERPUBLIKASI' || val === 'DISETUJUI'
+      ? 'text-emerald-700'
+      : 'text-slate-600';
+  };
+
+  const openViewProfile = () => {
+    if (!currentUser?.karyawan_id) return;
+    if (isAdmin) onSelectKaryawan?.(currentUser.karyawan_id);
+    else onViewMyProfile?.();
+  };
+
   const tepatWaktuList = presensiToday.filter((p) => p.status === 'HADIR');
   const terlambatList = presensiToday.filter((p) => p.status === 'TERLAMBAT');
-  const belumMasukList = allKaryawan.filter((k) => !clockedInIds.has(k.id));
 
   const searchLower = attendanceSearch.trim().toLowerCase();
 
@@ -107,12 +237,6 @@ export const Dashboard: React.FC<DashboardProps> = ({
     if (!searchLower) return true;
     const nama = (p.nama_pegawai || '').toLowerCase();
     return nama.includes(searchLower) || (p.nik || '').toLowerCase().includes(searchLower) || (p.nidn || '').toLowerCase().includes(searchLower);
-  });
-
-  const filteredBelumMasuk = belumMasukList.filter((k) => {
-    if (!searchLower) return true;
-    const nama = formatNamaKaryawan(k).toLowerCase();
-    return nama.includes(searchLower) || (k.nik || '').toLowerCase().includes(searchLower) || (k.nidn || '').toLowerCase().includes(searchLower);
   });
 
   // Personal attendance for Dosen / Tendik
@@ -129,17 +253,15 @@ export const Dashboard: React.FC<DashboardProps> = ({
         karyawan_id: currentUser.karyawan_id,
         lokasi: 'Kampus UPITRA',
       });
-      const voucherMsg = res.dapat_voucher
-        ? ` Dapat Voucher Makan Rp ${(res.nominal_voucher || 5000).toLocaleString('id-ID')}.`
-        : ' Tidak mendapat voucher makan hari ini.';
       setQuickFeedback({
         type: 'success',
         text:
-          (res.status === 'TERLAMBAT'
+          res.status === 'TERLAMBAT'
             ? `Clock In berhasil tercatat (Terlambat +${res.keterlambatan_menit} menit).`
-            : 'Clock In berhasil tercatat Tepat Waktu!') + voucherMsg,
+            : 'Clock In berhasil tercatat Tepat Waktu!',
       });
       await loadAttendanceData();
+      window.dispatchEvent(new Event('simpeg:presensi-updated'));
     } catch (err: any) {
       setQuickFeedback({ type: 'error', text: err.message || 'Gagal Clock In' });
     } finally {
@@ -158,6 +280,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
         text: `Clock Out berhasil dicatat pukul ${res.jam_keluar} WIB.`,
       });
       await loadAttendanceData();
+      window.dispatchEvent(new Event('simpeg:presensi-updated'));
     } catch (err: any) {
       setQuickFeedback({ type: 'error', text: err.message || 'Gagal Clock Out' });
     } finally {
@@ -194,8 +317,9 @@ export const Dashboard: React.FC<DashboardProps> = ({
   const sudahHadirCount = todaySummary?.sudah_hadir ?? presensiToday.length;
   const tepatWaktuCount = todaySummary?.tepat_waktu ?? tepatWaktuList.length;
   const terlambatCount = todaySummary?.terlambat ?? terlambatList.length;
-  const belumAbsenCount =
+  const rawBelumAbsenCount =
     todaySummary?.belum_absen ?? Math.max(0, totalPegawaiToday - sudahHadirCount);
+  const belumAbsenCount = sudahHadirCount === 0 ? 0 : rawBelumAbsenCount;
 
   return (
     <div className="p-6 max-w-7xl mx-auto space-y-6">
@@ -253,60 +377,9 @@ export const Dashboard: React.FC<DashboardProps> = ({
             </button>
           </div>
         </div>
-      ) : (
-        <div className="bg-white p-6 rounded-2xl border border-emerald-200/80 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="space-y-1.5">
-            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
-              <span className="inline-flex items-center space-x-1 font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">
-                <User className="w-3.5 h-3.5" />
-                <span>Portal Mandiri {currentUser?.role === 'TENDIK' ? 'Tendik' : 'Dosen'}</span>
-              </span>
-              <span className="inline-flex items-center space-x-1">
-                <Calendar className="w-3.5 h-3.5 text-slate-400" />
-                <span>{todayFormatted}</span>
-              </span>
-            </div>
-            <h2 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
-              Selamat Datang, {currentUser?.nama_lengkap || 'Dosen UPITRA'}
-            </h2>
-            <p className="text-xs text-slate-500 max-w-2xl">
-              Lakukan presensi harian Anda, pantau status jam masuk/pulang, dan lihat arsip Surat Keputusan (SK) serta direktori akademik.
-            </p>
-          </div>
+      ) : null}
 
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-            {onNavigateToPresensi && (
-              <button
-                onClick={onNavigateToPresensi}
-                className="inline-flex items-center space-x-2 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2.5 rounded-xl text-xs font-semibold shadow-xs transition"
-              >
-                <Clock className="w-4 h-4" />
-                <span>Presensi Saya</span>
-              </button>
-            )}
-
-            {currentUser?.karyawan_id && onSelectKaryawan && (
-              <button
-                onClick={() => onSelectKaryawan(currentUser.karyawan_id!)}
-                className="inline-flex items-center space-x-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 px-4 py-2.5 rounded-xl text-xs font-semibold transition"
-              >
-                <User className="w-4 h-4" />
-                <span>Profil Saya</span>
-              </button>
-            )}
-
-            <button
-              onClick={onNavigateToSk}
-              className="inline-flex items-center space-x-2 bg-slate-100 hover:bg-slate-200 text-slate-700 px-4 py-2.5 rounded-xl text-xs font-semibold transition"
-            >
-              <FileCheck className="w-4 h-4" />
-              <span>Arsip SK</span>
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* ADMIN-ONLY: Live Attendance Monitoring Board */}
+      {/* ADMIN-ONLY: Live Attendance Monitoring Board OR DOSEN/TENDIK Personal Dashboard */}
       {isAdmin ? (
         <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
           <div className="p-5 border-b border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -362,11 +435,8 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 </span>
                 <UserCheck className={`w-4 h-4 ${activeTab === 'sudah_clock_in' ? 'text-white' : 'text-blue-600'}`} />
               </div>
-              <div className="mt-2 flex items-baseline space-x-1.5">
+              <div className="mt-2 flex items-baseline">
                 <span className="text-2xl font-bold">{sudahHadirCount}</span>
-                <span className={`text-xs ${activeTab === 'sudah_clock_in' ? 'text-blue-100' : 'text-slate-500'}`}>
-                  / {totalPegawaiToday} pegawai
-                </span>
               </div>
             </button>
 
@@ -385,11 +455,8 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 </span>
                 <CheckCircle2 className={`w-4 h-4 ${activeTab === 'tepat_waktu' ? 'text-white' : 'text-emerald-600'}`} />
               </div>
-              <div className="mt-2 flex items-baseline space-x-1.5">
+              <div className="mt-2 flex items-baseline">
                 <span className="text-2xl font-bold">{tepatWaktuCount}</span>
-                <span className={`text-xs ${activeTab === 'tepat_waktu' ? 'text-emerald-100' : 'text-slate-500'}`}>
-                  orang (≤ 08:00)
-                </span>
               </div>
             </button>
 
@@ -408,11 +475,8 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 </span>
                 <AlertTriangle className={`w-4 h-4 ${activeTab === 'terlambat' ? 'text-white' : 'text-amber-600'}`} />
               </div>
-              <div className="mt-2 flex items-baseline space-x-1.5">
+              <div className="mt-2 flex items-baseline">
                 <span className="text-2xl font-bold">{terlambatCount}</span>
-                <span className={`text-xs ${activeTab === 'terlambat' ? 'text-amber-100' : 'text-slate-500'}`}>
-                  orang (&gt; 08:00)
-                </span>
               </div>
             </button>
 
@@ -431,11 +495,8 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 </span>
                 <UserX className={`w-4 h-4 ${activeTab === 'belum_masuk' ? 'text-white' : 'text-rose-600'}`} />
               </div>
-              <div className="mt-2 flex items-baseline space-x-1.5">
+              <div className="mt-2 flex items-baseline">
                 <span className="text-2xl font-bold">{belumAbsenCount}</span>
-                <span className={`text-xs ${activeTab === 'belum_masuk' ? 'text-rose-100' : 'text-slate-500'}`}>
-                  belum clock in
-                </span>
               </div>
             </button>
           </div>
@@ -447,7 +508,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 {activeTab === 'sudah_clock_in' && `Daftar Pegawai Sudah Clock In (${filteredClockedIn.length})`}
                 {activeTab === 'tepat_waktu' && `Daftar Pegawai Tepat Waktu (${filteredClockedIn.length})`}
                 {activeTab === 'terlambat' && `Daftar Pegawai Terlambat (${filteredClockedIn.length})`}
-                {activeTab === 'belum_masuk' && `Daftar Pegawai Belum Masuk / Tidak Hadir (${filteredBelumMasuk.length})`}
+                {activeTab === 'belum_masuk' && `Daftar Pegawai Belum Masuk / Tidak Hadir (0)`}
               </div>
 
               <div className="relative w-full sm:w-72">
@@ -474,31 +535,11 @@ export const Dashboard: React.FC<DashboardProps> = ({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {filteredBelumMasuk.length === 0 ? (
-                      <tr>
-                        <td colSpan={4} className="py-8 text-center text-slate-400">
-                          {attendanceLoading ? 'Memuat daftar pegawai...' : 'Semua pegawai sudah melakukan Clock In hari ini.'}
-                        </td>
-                      </tr>
-                    ) : (
-                      filteredBelumMasuk.map((k) => (
-                        <tr key={k.id} className="hover:bg-slate-50 transition">
-                          <td className="py-2.5 px-4 font-semibold text-slate-900">
-                            {formatNamaKaryawan(k)}
-                          </td>
-                          <td className="py-2.5 px-4 text-slate-500 font-mono">
-                            {k.nidn || k.nik || '-'}
-                          </td>
-                          <td className="py-2.5 px-4 text-slate-600">{k.tipe_karyawan}</td>
-                          <td className="py-2.5 px-4 text-right">
-                            <span className="inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-rose-50 text-rose-700 border border-rose-200">
-                              <UserX className="w-3 h-3" />
-                              <span>Belum Clock In</span>
-                            </span>
-                          </td>
-                        </tr>
-                      ))
-                    )}
+                    <tr>
+                      <td colSpan={4} className="py-8 text-center text-slate-400">
+                        Data pegawai tidak tersedia.
+                      </td>
+                    </tr>
                   </tbody>
                 </table>
               </div>
@@ -568,105 +609,318 @@ export const Dashboard: React.FC<DashboardProps> = ({
           </div>
         </div>
       ) : (
-        /* USER / DOSEN-ONLY: Personal Attendance Quick Card */
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-5 space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <h3 className="font-bold text-slate-900 text-base flex items-center space-x-2">
-                <Clock className="w-4 h-4 text-blue-600" />
-                <span>Status Presensi Anda Hari Ini</span>
-              </h3>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Target jam masuk standar pukul 08:00 WIB. Catat kehadiran Anda langsung dari sini.
+        <div className="space-y-6 animate-fadeIn">
+          {/* Eyecatching Hero Banner */}
+          <div className="bg-gradient-to-r from-blue-700 via-indigo-700 to-slate-900 text-white p-8 rounded-3xl shadow-lg relative overflow-hidden flex flex-col md:flex-row md:items-center justify-between gap-6">
+            <div className="absolute right-0 top-0 translate-x-12 -translate-y-12 w-64 h-64 bg-white/10 rounded-full blur-2xl pointer-events-none"></div>
+            <div className="space-y-2 relative z-10">
+              <div className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-full text-xs font-bold bg-white/20 text-blue-100 backdrop-blur-sm">
+                <User className="w-3.5 h-3.5" />
+                <span>Portal Resmi {currentUser?.role === 'TENDIK' ? 'Tenaga Kependidikan' : 'Dosen'} UPITRA</span>
+              </div>
+              <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
+                Halo, {currentUser?.nama_lengkap || ownPresensi?.nama_pegawai || 'Dosen/Tendik UPITRA'} 👋
+              </h2>
+              <p className="text-xs sm:text-sm text-blue-100 max-w-xl leading-relaxed">
+                Kelola kehadiran harian, pengajuan izin/cuti, pantau arsip Surat Keputusan (SK), serta direktori riset dan publikasi ilmiah Anda dengan mudah dalam satu pintu.
               </p>
             </div>
 
-            {currentUser?.karyawan_id && (
-              <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-3 shrink-0 relative z-10">
+              {onNavigateToPresensi && (
+                <button
+                  type="button"
+                  onClick={onNavigateToPresensi}
+                  className="bg-emerald-500 hover:bg-emerald-600 text-white px-4 py-3 rounded-2xl text-xs font-bold shadow-md transition flex items-center space-x-2"
+                >
+                  <Clock className="w-4 h-4" />
+                  <span>Presensi & Kehadiran</span>
+                </button>
+              )}
+              {currentUser?.karyawan_id && (
+                <button
+                  type="button"
+                  onClick={openViewProfile}
+                  className="bg-white/10 hover:bg-white/20 text-white border border-white/30 px-4 py-3 rounded-2xl text-xs font-bold backdrop-blur-sm transition flex items-center space-x-2"
+                >
+                  <User className="w-4 h-4" />
+                  <span>Profil Saya</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          {quickFeedback && (
+            <div className={`p-4 rounded-2xl text-xs font-medium border flex items-center space-x-2 ${
+              quickFeedback.type === 'success' ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-rose-50 text-rose-800 border-rose-200'
+            }`}>
+              {quickFeedback.type === 'success' ? <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" /> : <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />}
+              <span>{quickFeedback.text}</span>
+            </div>
+          )}
+
+          {/* 4 Feature Cards Grid for User */}
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
+            {/* Card 1: Presensi & Clock In */}
+            <div className="bg-white p-6 rounded-3xl border border-slate-200/80 shadow-sm hover:border-blue-300 hover:shadow-md transition flex flex-col justify-between space-y-4">
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="w-10 h-10 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center font-bold">
+                    <Clock className="w-5 h-5" />
+                  </div>
+                  <span className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-blue-50 text-blue-700">
+                    Kehadiran
+                  </span>
+                </div>
+                <div>
+                  <h3 className="font-bold text-slate-900 text-base">Presensi Hari Ini</h3>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    {ownPresensi ? `Status: ${ownPresensi.status}` : 'Belum melakukan Clock In'}
+                  </p>
+                </div>
+                <div className="bg-slate-50 rounded-2xl p-3 border border-slate-100 text-xs text-slate-700 space-y-1">
+                  <div className="flex justify-between">
+                    <span className="text-slate-400">Jam Masuk:</span>
+                    <strong className="font-mono">{ownPresensi?.jam_masuk ? ownPresensi.jam_masuk.slice(0, 8) : '-'}</strong>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-400">Jam Pulang:</span>
+                    <strong className="font-mono">{ownPresensi?.jam_keluar ? ownPresensi.jam_keluar.slice(0, 8) : 'Belum'}</strong>
+                  </div>
+                </div>
+              </div>
+
+              <div>
                 {!ownPresensi ? (
                   <button
                     type="button"
                     onClick={handleQuickClockIn}
                     disabled={quickActionLoading}
-                    className="inline-flex items-center space-x-2 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-xl text-xs font-semibold shadow-xs transition disabled:opacity-50"
+                    className="w-full bg-blue-600 hover:bg-blue-700 text-white py-2.5 px-4 rounded-xl text-xs font-bold shadow-sm transition flex items-center justify-center space-x-1.5 disabled:opacity-50"
                   >
-                    <Clock className="w-4 h-4" />
-                    <span>{quickActionLoading ? 'Menyimpan...' : 'Clock In Sekarang'}</span>
+                    {quickActionLoading ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
+                    <span>Clock In Sekarang</span>
                   </button>
                 ) : !ownPresensi.jam_keluar ? (
                   <button
                     type="button"
                     onClick={handleQuickClockOut}
                     disabled={quickActionLoading}
-                    className="inline-flex items-center space-x-2 bg-rose-600 hover:bg-rose-700 text-white px-4 py-2 rounded-xl text-xs font-semibold shadow-xs transition disabled:opacity-50"
+                    className="w-full bg-amber-600 hover:bg-amber-700 text-white py-2.5 px-4 rounded-xl text-xs font-bold shadow-sm transition flex items-center justify-center space-x-1.5 disabled:opacity-50"
                   >
-                    <LogOut className="w-4 h-4" />
-                    <span>{quickActionLoading ? 'Menyimpan...' : 'Clock Out Sekarang'}</span>
+                    {quickActionLoading ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <LogOut className="w-3.5 h-3.5" />}
+                    <span>Clock Out</span>
                   </button>
                 ) : (
-                  <span className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-semibold">
-                    <CheckCircle2 className="w-4 h-4" />
-                    <span>Presensi Hari Ini Selesai</span>
-                  </span>
+                  <div className="text-center py-2 text-xs font-semibold text-emerald-700 bg-emerald-50 rounded-xl border border-emerald-200">
+                    Presensi Selesai
+                  </div>
                 )}
               </div>
-            )}
+            </div>
+
+            {/* Card 2: Pengajuan Cuti & Izin */}
+            <div className="bg-white p-6 rounded-3xl border border-slate-200/80 shadow-sm hover:border-purple-300 hover:shadow-md transition flex flex-col justify-between space-y-4">
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="w-10 h-10 rounded-2xl bg-purple-50 text-purple-600 flex items-center justify-center font-bold">
+                    <Calendar className="w-5 h-5" />
+                  </div>
+                  <span className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-purple-50 text-purple-700">
+                    Cuti & Izin
+                  </span>
+                </div>
+                <div>
+                  <h3 className="font-bold text-slate-900 text-base">Permohonan Izin / Cuti</h3>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Ajukan cuti akademik, sakit, atau izin dinas luar.
+                  </p>
+                </div>
+                <div className="text-xs text-slate-600 bg-slate-50 p-3 rounded-2xl border border-slate-100 space-y-1">
+                  <div>
+                    Status: <strong className={izinStatusColor}>{izinStatusText}</strong>
+                  </div>
+                  <div className="text-slate-500">
+                    Total pengajuan: <strong className="text-slate-800">{totalIzin}</strong>
+                    {totalIzin > 0 && (
+                      <span className="ml-2">
+                        <span className="text-emerald-700">{approvedIzin} disetujui</span> •{' '}
+                        <span className="text-amber-700">{pendingIzin} menunggu</span> •{' '}
+                        <span className="text-rose-700">{rejectedIzin} ditolak</span>
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {onNavigateToIzin && (
+                <button
+                  type="button"
+                  onClick={onNavigateToIzin}
+                  className="w-full bg-purple-600 hover:bg-purple-700 text-white py-2.5 px-4 rounded-xl text-xs font-bold shadow-sm transition flex items-center justify-center space-x-1.5"
+                >
+                  <span>Buka Menu Izin & Cuti</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
+            {/* Card 3: Profil Akademik */}
+            <div className="bg-white p-6 rounded-3xl border border-slate-200/80 shadow-sm hover:border-emerald-300 hover:shadow-md transition flex flex-col justify-between space-y-4">
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="w-10 h-10 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold">
+                    <User className="w-5 h-5" />
+                  </div>
+                  <span className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700">
+                    Biodata
+                  </span>
+                </div>
+                <div>
+                  <h3 className="font-bold text-slate-900 text-base">Profil & Akun</h3>
+                  <p className="text-xs text-slate-500 mt-0.5 truncate">
+                    {currentUser?.email || '-'}
+                  </p>
+                </div>
+                <div className="text-xs text-slate-600 bg-slate-50 p-3 rounded-2xl border border-slate-100 truncate">
+                  Peran: <strong className="text-emerald-700">{currentUser?.role}</strong>
+                </div>
+              </div>
+
+              {currentUser?.karyawan_id && (onSelectKaryawan || onViewMyProfile) && (
+                <button
+                  type="button"
+                  onClick={openViewProfile}
+                  className="w-full bg-emerald-600 hover:bg-emerald-700 text-white py-2.5 px-4 rounded-xl text-xs font-bold shadow-sm transition flex items-center justify-center space-x-1.5"
+                >
+                  <span>{isAdmin ? 'Lihat Profil Lengkap' : 'Lihat Profil'}</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
+            {/* Card 4: Publikasi & Riset */}
+            <div className="bg-white p-6 rounded-3xl border border-slate-200/80 shadow-sm hover:border-amber-300 hover:shadow-md transition flex flex-col justify-between space-y-4">
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="w-10 h-10 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center font-bold">
+                    <Award className="w-5 h-5" />
+                  </div>
+                  <span className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-amber-50 text-amber-700">
+                    Publikasi
+                  </span>
+                </div>
+                <div>
+                  <h3 className="font-bold text-slate-900 text-base">Riset & SINTA</h3>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Direktori PDDikti, SINTA, Scholar, dan Scopus.
+                  </p>
+                </div>
+                {!isAdmin && myRiset.length > 0 ? (
+                  <div className="text-xs text-slate-600 bg-slate-50 p-3 rounded-2xl border border-slate-100 space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <span>Publikasi terbit</span>
+                      <strong className="text-slate-900">{myRiset.length}</strong>
+                    </div>
+                    <p className="text-slate-700 font-semibold line-clamp-2">{myRiset[0].judul}</p>
+                    <div className="flex items-center justify-between text-[11px] text-slate-500">
+                      <span>{myRiset[0].jenis.replace(/_/g, ' ')}</span>
+                      <strong className={risetStatusColor(myRiset[0].status)}>
+                        {labelRisetStatus(myRiset[0].status)}
+                      </strong>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="text-xs text-slate-600 bg-slate-50 p-3 rounded-2xl border border-slate-100">
+                    Tautan Ilmiah Dosen
+                  </div>
+                )}
+              </div>
+
+              {onNavigateToRiset && (
+                <button
+                  type="button"
+                  onClick={onNavigateToRiset}
+                  className="w-full bg-amber-600 hover:bg-amber-700 text-white py-2.5 px-4 rounded-xl text-xs font-bold shadow-sm transition flex items-center justify-center space-x-1.5"
+                >
+                  <span>Buka Riset & Publikasi</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
           </div>
 
-          {quickFeedback && (
-            <div
-              className={`p-3 rounded-xl text-xs font-medium border ${
-                quickFeedback.type === 'success'
-                  ? 'bg-emerald-50 text-emerald-900 border-emerald-200'
-                  : 'bg-rose-50 text-rose-900 border-rose-200'
-              }`}
-            >
-              {quickFeedback.text}
+        <div className="bg-white p-5 rounded-3xl border border-slate-200/80 shadow-sm space-y-4">
+          <div className="space-y-0.5">
+            <div className="flex items-center space-x-2">
+              <FileText className="w-4 h-4 text-amber-600" />
+              <h3 className="text-sm font-bold text-slate-900">Riset & Publikasi Terbit</h3>
+            </div>
+            <p className="text-[11px] text-slate-500">
+              Akses cepat ke profil ilmiah Anda serta daftar publikasi yang sudah terbit.
+            </p>
+          </div>
+
+          {myPortalLinks.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {myPortalLinks.map((pl) => (
+                <a
+                  key={pl.label}
+                  href={pl.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className={`inline-flex items-center space-x-1 text-[11px] font-bold border px-2.5 py-1 rounded-lg transition ${pl.cls}`}
+                >
+                  {pl.label === 'PDDikti' && <Globe className="w-3 h-3" />}
+                  <span>{pl.label}</span>
+                  <ExternalLink className="w-3 h-3" />
+                </a>
+              ))}
             </div>
           )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div className="p-4 rounded-xl bg-slate-50 border border-slate-200">
-              <div className="text-[11px] font-semibold text-slate-500 uppercase">Status Kehadiran</div>
-              <div className="mt-1.5">
-                {!ownPresensi ? (
-                  <span className="inline-flex items-center space-x-1 text-xs font-bold text-slate-600">
-                    <UserX className="w-4 h-4 text-slate-400" />
-                    <span>Belum Clock In</span>
-                  </span>
-                ) : ownPresensi.status === 'TERLAMBAT' ? (
-                  <span className="inline-flex items-center space-x-1 text-xs font-bold text-amber-700">
-                    <AlertTriangle className="w-4 h-4 text-amber-600" />
-                    <span>Terlambat (+{ownPresensi.keterlambatan_menit} mnt)</span>
-                  </span>
-                ) : (
-                  <span className="inline-flex items-center space-x-1 text-xs font-bold text-emerald-700">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                    <span>Tepat Waktu (HADIR)</span>
-                  </span>
-                )}
-              </div>
+          {myRiset.length === 0 ? (
+            <p className="text-xs text-slate-500">
+              Belum ada publikasi yang sudah terbit. Tambahkan atau tarik data dari menu <strong>Kelola Profil Saya</strong>.
+            </p>
+          ) : (
+            <div className="space-y-2">
+              {myRiset.slice(0, 5).map((item) => (
+                <div key={item.id} className="flex items-start justify-between gap-3 rounded-2xl border border-slate-100 bg-slate-50 p-2.5">
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-bold text-slate-600">
+                        {item.jenis.replace(/_/g, ' ')}
+                      </span>
+                      <strong className={`text-[10px] ${risetStatusColor(item.status)}`}>
+                        {labelRisetStatus(item.status)}
+                      </strong>
+                      {item.tahun && <span className="text-[10px] text-slate-500">{item.tahun}</span>}
+                    </div>
+                    <p className="line-clamp-2 text-xs font-semibold text-slate-800">{item.judul}</p>
+                  </div>
+                  {item.link && (
+                    <a
+                      href={item.link}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="shrink-0 rounded-lg border border-slate-200 bg-white p-1.5 text-slate-500 transition hover:text-emerald-700"
+                    >
+                      <Link2 className="w-3.5 h-3.5" />
+                    </a>
+                  )}
+                </div>
+              ))}
             </div>
-
-            <div className="p-4 rounded-xl bg-slate-50 border border-slate-200">
-              <div className="text-[11px] font-semibold text-slate-500 uppercase">Jam Masuk</div>
-              <div className="mt-1.5 text-lg font-mono font-bold text-slate-900">
-                {ownPresensi?.jam_masuk ? `${ownPresensi.jam_masuk.slice(0, 8)} WIB` : '-'}
-              </div>
-            </div>
-
-            <div className="p-4 rounded-xl bg-slate-50 border border-slate-200">
-              <div className="text-[11px] font-semibold text-slate-500 uppercase">Jam Pulang</div>
-              <div className="mt-1.5 text-lg font-mono font-bold text-slate-900">
-                {ownPresensi?.jam_keluar ? `${ownPresensi.jam_keluar.slice(0, 8)} WIB` : 'Belum Clock Out'}
-              </div>
-            </div>
-          </div>
+          )}
         </div>
+      </div>
       )}
 
-      {/* 4 Clean Metric Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      {/* ADMIN-ONLY: 4 Clean Metric Cards & Charts */}
+      {isAdmin && (
+        <div className="space-y-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {/* Card 1: Total Karyawan */}
         <div
           onClick={() => onNavigateToPegawai()}
@@ -866,6 +1120,8 @@ export const Dashboard: React.FC<DashboardProps> = ({
           </div>
         </div>
       </div>
+        </div>
+      )}
     </div>
   );
 };

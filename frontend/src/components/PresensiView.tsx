@@ -117,6 +117,7 @@ export const PresensiView: React.FC<PresensiViewProps> = ({ currentUser }) => {
       }
       setKeterangan('');
       loadData();
+      window.dispatchEvent(new Event('simpeg:presensi-updated'));
     } catch (err: any) {
       setFeedbackMsg({ type: 'error', text: err.message || 'Gagal Clock In' });
     } finally {
@@ -134,6 +135,7 @@ export const PresensiView: React.FC<PresensiViewProps> = ({ currentUser }) => {
         text: `Clock Out berhasil dicatat pada pukul ${res?.jam_keluar || currentTime.toLocaleTimeString('id-ID', { hour12: false })} WIB.`,
       });
       await loadData();
+      window.dispatchEvent(new Event('simpeg:presensi-updated'));
     } catch (err: any) {
       setFeedbackMsg({ type: 'error', text: err.message || 'Gagal melakukan Clock Out' });
     } finally {

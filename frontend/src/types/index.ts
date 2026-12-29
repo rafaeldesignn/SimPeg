@@ -94,6 +94,8 @@ export interface KaryawanSummary {
   jenis_kelamin?: JenisKelamin | null;
   email_upitra?: string | null;
   no_hp?: string | null;
+  fakultas?: string | null;
+  prodi?: string | null;
   dosen_id?: number | null;
   jabatan_akademik?: JabatanAkademik | null;
   jabatan_struktural?: string | null;
@@ -388,6 +390,82 @@ export interface PengajuanIzinItem {
   created_at: string;
 }
 
+export interface RisetPenelitianItem {
+  id: number;
+  karyawan_id: number;
+  judul: string;
+  tahun: number | null;
+  jenis: string;
+  status: string;
+  link: string | null;
+  abstrak: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CreateRisetRequest {
+  judul: string;
+  tahun?: number | null;
+  jenis?: string;
+  status?: string;
+  link?: string | null;
+  abstrak?: string | null;
+}
+
+export type UpdateRisetRequest = Partial<CreateRisetRequest>;
+
+export interface UpdateProfilRequest {
+  no_hp?: string | null;
+  email_pribadi?: string | null;
+  email_upitra?: string | null;
+  alamat?: string | null;
+  kota?: string | null;
+  provinsi?: string | null;
+  kode_pos?: string | null;
+  negara?: string | null;
+  tempat_lahir?: string | null;
+  tanggal_lahir?: string | null;
+  jenis_kelamin?: string | null;
+  no_akte_lahir?: string | null;
+  file_akte_lahir?: string | null;
+  fakultas?: string | null;
+  prodi?: string | null;
+  jabatan_akademik?: string | null;
+  jabatan_struktural?: string | null;
+  bidang_ilmu?: string | null;
+  golongan?: string | null;
+}
+
+export interface ProfilSaya {
+  karyawan_id: number;
+  tipe_karyawan: string;
+  nama_depan: string;
+  nama_tengah?: string | null;
+  nama_belakang?: string | null;
+  gelar_depan?: string | null;
+  gelar_belakang?: string | null;
+  nidn?: string | null;
+  email_upitra?: string | null;
+  email_pribadi?: string | null;
+  no_hp?: string | null;
+  alamat?: string | null;
+  kota?: string | null;
+  provinsi?: string | null;
+  kode_pos?: string | null;
+  negara?: string | null;
+  tempat_lahir?: string | null;
+  tanggal_lahir?: string | null;
+  jenis_kelamin?: string | null;
+  no_akte_lahir?: string | null;
+  file_akte_lahir?: string | null;
+  fakultas?: string | null;
+  prodi?: string | null;
+  jabatan_akademik?: string | null;
+  jabatan_struktural?: string | null;
+  bidang_ilmu?: string | null;
+  golongan?: string | null;
+}
+
 export interface CreateIzinRequest {
   karyawan_id?: number;
   jenis: string;
@@ -430,25 +508,47 @@ export interface VoucherHarianResponse {
   items: VoucherHarianItem[];
 }
 
+export interface VoucherTanggalDetail {
+  tanggal: string;
+  jam_masuk?: string | null;
+  nominal_voucher: number;
+  keterangan?: string | null;
+}
+
 export interface VoucherRekapItem {
   karyawan_id: number;
   nama_pegawai: string;
   nidn?: string | null;
   nik?: string | null;
   tipe_karyawan: string;
+  fakultas?: string;
+  prodi?: string | null;
   jumlah_tepat_waktu: number;
   jumlah_terlambat: number;
   jumlah_izin_sakit: number;
   total_voucher: number;
   total_nominal: number;
+  riwayat_voucher?: VoucherTanggalDetail[];
+}
+
+export interface FakultasVoucherGroup {
+  fakultas: string;
+  total_pegawai: number;
+  jumlah_pemakai_voucher: number;
+  total_voucher: number;
+  total_nominal: number;
+  items: VoucherRekapItem[];
 }
 
 export interface VoucherRekapResponse {
-  bulan: number;
-  tahun: number;
+  bulan?: number;
+  tahun?: number;
+  week_start: string;
+  week_end: string;
   config: VoucherConfig;
   grand_total_voucher: number;
   grand_total_nominal: number;
+  fakultas_groups?: FakultasVoucherGroup[];
   items: VoucherRekapItem[];
 }
 

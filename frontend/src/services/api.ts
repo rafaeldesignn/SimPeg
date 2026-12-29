@@ -10,10 +10,15 @@ import {
   PddiktiDosenItem,
   PddiktiSummary,
   PengajuanIzinItem,
+  ProfilSaya,
   PresensiSummaryToday,
   PresensiWithKaryawan,
   ReferencesData,
+  CreateRisetRequest,
+  RisetPenelitianItem,
   SkWithKaryawan,
+  UpdateProfilRequest,
+  UpdateRisetRequest,
   UpdatePddiktiDosenRequest,
   UploadedFileResult,
   UserProfile,
@@ -300,6 +305,18 @@ export async function createSk(data: any): Promise<{ id: number }> {
   );
 }
 
+export async function updateSk(id: number, data: any): Promise<{ id: number }> {
+  return requestJson<{ id: number }>(
+    `/sk/${id}`,
+    {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    },
+    'Gagal memperbarui SK'
+  );
+}
+
 export async function deleteSk(id: number): Promise<void> {
   await requestJson<any>(`/sk/${id}`, { method: 'DELETE' }, 'Gagal menghapus SK');
 }
@@ -324,16 +341,14 @@ export async function fetchPresensiSummaryToday(): Promise<PresensiSummaryToday>
 export async function fetchPresensiHistory(params: {
   tanggal?: string;
   karyawan_id?: number;
-  limit?: number;
-  offset?: number;
-} = {}): Promise<{ items: PresensiWithKaryawan[]; total: number }> {
+  status?: string;
+} = {}): Promise<PresensiWithKaryawan[]> {
   const query = new URLSearchParams();
   if (params.tanggal) query.append('tanggal', params.tanggal);
   if (params.karyawan_id) query.append('karyawan_id', params.karyawan_id.toString());
-  if (params.limit) query.append('limit', params.limit.toString());
-  if (params.offset) query.append('offset', params.offset.toString());
+  if (params.status) query.append('status', params.status);
 
-  return requestJson<{ items: PresensiWithKaryawan[]; total: number }>(
+  return requestJson<PresensiWithKaryawan[]>(
     `/presensi?${query.toString()}`,
     {},
     'Gagal memuat riwayat presensi'
@@ -532,6 +547,64 @@ export async function approveIzin(
   );
 }
 
+// Profil Sendiri & Riset/Penelitian Milik Sendiri
+export async function fetchProfilSaya(): Promise<ProfilSaya> {
+  return requestJson<ProfilSaya>('/profil/saya', {}, 'Gagal memuat profil saya');
+}
+
+export async function updateProfilSaya(
+  data: UpdateProfilRequest
+): Promise<{ success: boolean; message?: string }> {
+  return requestJson(
+    '/profil/saya',
+    {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    },
+    'Gagal memperbarui profil'
+  );
+}
+
+export async function fetchMyRiset(): Promise<RisetPenelitianItem[]> {
+  return requestJson<RisetPenelitianItem[]>('/riset/saya', {}, 'Gagal memuat riset saya');
+}
+
+export async function createRiset(data: CreateRisetRequest): Promise<RisetPenelitianItem> {
+  return requestJson<RisetPenelitianItem>(
+    '/riset/saya',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    },
+    'Gagal menambahkan riset'
+  );
+}
+
+export async function updateRiset(
+  id: number,
+  data: UpdateRisetRequest
+): Promise<RisetPenelitianItem> {
+  return requestJson<RisetPenelitianItem>(
+    `/riset/saya/${id}`,
+    {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    },
+    'Gagal memperbarui riset'
+  );
+}
+
+export async function deleteRiset(id: number): Promise<void> {
+  await requestJson(
+    `/riset/saya/${id}`,
+    { method: 'DELETE' },
+    'Gagal menghapus riset'
+  );
+}
+
 // Voucher Makan Harian & Rekap Endpoints
 export async function fetchVoucherHarian(tanggal?: string): Promise<VoucherHarianResponse> {
   const query = new URLSearchParams();
@@ -543,14 +616,11 @@ export async function fetchVoucherHarian(tanggal?: string): Promise<VoucherHaria
   );
 }
 
-export async function fetchVoucherRekap(bulan?: number, tahun?: number): Promise<VoucherRekapResponse> {
-  const query = new URLSearchParams();
-  if (bulan) query.append('bulan', bulan.toString());
-  if (tahun) query.append('tahun', tahun.toString());
+export async function fetchVoucherRekap(): Promise<VoucherRekapResponse> {
   return requestJson<VoucherRekapResponse>(
-    `/voucher/rekap?${query.toString()}`,
+    '/voucher/rekap',
     {},
-    'Gagal memuat rekap voucher bulanan'
+    'Gagal memuat rekap mingguan voucher'
   );
 }
 

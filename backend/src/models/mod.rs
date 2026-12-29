@@ -8,6 +8,7 @@ pub mod keluarga;
 pub mod kepangkatan;
 pub mod pendidikan;
 pub mod presensi;
+pub mod riset;
 pub mod sk;
 pub mod stats;
 

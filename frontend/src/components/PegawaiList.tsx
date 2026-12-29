@@ -171,7 +171,7 @@ export const PegawaiList: React.FC<PegawaiListProps> = ({
             <Search className="w-4 h-4 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2" />
             <input
               type="text"
-              placeholder="Cari berdasarkan nama lengkap, NIDN, NIK, atau bidang ilmu..."
+              placeholder="Cari berdasarkan nama lengkap, NIDN, NIK, atau fakultas..."
               value={filters.search}
               onChange={(e) => onFilterChange('search', e.target.value)}
               className="w-full pl-11 pr-4 py-2.5 text-xs bg-slate-50/80 border border-slate-200 rounded-2xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500 transition font-medium"
@@ -296,9 +296,8 @@ export const PegawaiList: React.FC<PegawaiListProps> = ({
                 <tr className="bg-slate-50/90 border-b border-slate-200/80 text-slate-400 text-[10px] font-black uppercase tracking-wider">
                   <th className="py-4 px-5">Nama Pegawai & Identitas</th>
                   <th className="py-4 px-5">Status / Tipe</th>
-                  <th className="py-4 px-5">Jabatan Fungsional</th>
-                  <th className="py-4 px-5">Bidang Keahlian</th>
-                  <th className="py-4 px-5">Golongan</th>
+                  <th className="py-4 px-5">Jafung / Golongan</th>
+                  <th className="py-4 px-5">Fakultas</th>
                   <th className="py-4 px-5">Sertifikasi</th>
                   <th className="py-4 px-5 text-right">Aksi</th>
                 </tr>
@@ -324,9 +323,9 @@ export const PegawaiList: React.FC<PegawaiListProps> = ({
                             <div className="font-extrabold text-slate-900 text-xs group-hover:text-brand-600 transition">
                               {namaLengkap}
                             </div>
-                            <div className="flex items-center space-x-2 text-[11px] text-slate-500 mt-0.5">
+                            <div className="flex flex-col space-y-0.5 text-[11px] text-slate-500 mt-0.5">
                               {k.nidn && <span className="font-mono">NIDN: {k.nidn}</span>}
-                              {k.nik && <span>• NIK: {k.nik}</span>}
+                              {k.nik && <span className="font-mono">NIK: {k.nik}</span>}
                             </div>
                           </div>
                         </div>
@@ -340,12 +339,17 @@ export const PegawaiList: React.FC<PegawaiListProps> = ({
                         </div>
                       </td>
 
-                      {/* Jabatan Akademik & Struktural */}
+                      {/* Jafung / Golongan */}
                       <td className="py-4 px-5">
                         <div className="space-y-0.5">
-                          {k.jabatan_akademik ? (
+                          {k.jabatan_akademik || k.golongan ? (
                             <span className="font-bold text-slate-800">
-                              {k.jabatan_akademik.replace(/_/g, ' ')}
+                              {[
+                                k.jabatan_akademik ? k.jabatan_akademik.replace(/_/g, ' ') : null,
+                                k.golongan || null,
+                              ]
+                                .filter(Boolean)
+                                .join(' / ')}
                             </span>
                           ) : (
                             <span className="text-slate-400 italic">-</span>
@@ -358,20 +362,44 @@ export const PegawaiList: React.FC<PegawaiListProps> = ({
                         </div>
                       </td>
 
-                      {/* Bidang Ilmu */}
-                      <td className="py-4 px-5 text-slate-700 max-w-[200px] truncate font-medium">
-                        {k.bidang_ilmu || <span className="text-slate-400">-</span>}
-                      </td>
-
-                      {/* Golongan */}
+                      {/* Fakultas & Prodi */}
                       <td className="py-4 px-5">
-                        {k.golongan ? (
-                          <span className="font-bold text-slate-800 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-lg text-[11px]">
-                            {k.golongan}
-                          </span>
-                        ) : (
-                          <span className="text-slate-400">-</span>
-                        )}
+                        {(() => {
+                          const fak = k.fakultas || '';
+                          const match = fak.match(/\(([^)]+)\)/);
+                          const shortFak = match
+                            ? match[1]
+                            : fak.startsWith('MKDU')
+                            ? 'MKDU'
+                            : fak || '-';
+                          const badgeColor =
+                            shortFak === 'FST'
+                              ? 'bg-blue-50 text-blue-700 border-blue-200'
+                              : shortFak === 'FEB'
+                              ? 'bg-amber-50 text-amber-800 border-amber-200'
+                              : shortFak === 'FSH'
+                              ? 'bg-purple-50 text-purple-700 border-purple-200'
+                              : shortFak === 'FKES'
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              : 'bg-slate-100 text-slate-700 border-slate-200';
+                          if (!fak && !k.prodi) {
+                            return <span className="text-slate-400">-</span>;
+                          }
+                          return (
+                            <div className="space-y-0.5" title={fak}>
+                              <span
+                                className={`inline-block font-bold px-2.5 py-0.5 rounded-lg border text-[11px] ${badgeColor}`}
+                              >
+                                {shortFak}
+                              </span>
+                              {k.prodi && (
+                                <div className="text-[11px] text-slate-500 max-w-[180px] truncate">
+                                  {k.prodi}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })()}
                       </td>
 
                       {/* Sertifikasi */}

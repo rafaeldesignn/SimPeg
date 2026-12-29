@@ -17,6 +17,60 @@ use crate::{
     },
 };
 
+fn build_nama_lengkap(
+    nama_depan: Option<String>,
+    nama_tengah: Option<String>,
+    nama_belakang: Option<String>,
+    gelar_depan: Option<String>,
+    gelar_belakang: Option<String>,
+    fallback: &str,
+) -> String {
+    let has_karyawan = nama_depan.is_some()
+        || nama_tengah.is_some()
+        || nama_belakang.is_some()
+        || gelar_depan.is_some()
+        || gelar_belakang.is_some();
+    if !has_karyawan {
+        return fallback.to_string();
+    }
+    let mut parts: Vec<String> = Vec::new();
+    if let Some(ref gd) = gelar_depan {
+        if !gd.trim().is_empty() {
+            parts.push(format!("{} ", gd.trim()));
+        }
+    }
+    let mut name_parts: Vec<&str> = Vec::new();
+    if let Some(ref nd) = nama_depan {
+        if !nd.trim().is_empty() {
+            name_parts.push(nd.trim());
+        }
+    }
+    if let Some(ref nt) = nama_tengah {
+        if !nt.trim().is_empty() {
+            name_parts.push(nt.trim());
+        }
+    }
+    if let Some(ref nb) = nama_belakang {
+        if !nb.trim().is_empty() {
+            name_parts.push(nb.trim());
+        }
+    }
+    if !name_parts.is_empty() {
+        parts.push(name_parts.join(" "));
+    }
+    if let Some(ref gb) = gelar_belakang {
+        if !gb.trim().is_empty() {
+            parts.push(format!(", {}", gb.trim()));
+        }
+    }
+    let result = parts.concat();
+    if result.trim().is_empty() {
+        fallback.to_string()
+    } else {
+        result
+    }
+}
+
 #[derive(Debug, Deserialize)]
 pub struct ChangePasswordRequest {
     pub old_password: String,
@@ -72,6 +126,11 @@ pub async fn login(
             u.username,
             u.password_hash,
             u.nama_lengkap,
+            k.nama_depan,
+            k.nama_tengah,
+            k.nama_belakang,
+            k.gelar_depan,
+            k.gelar_belakang,
             COALESCE(NULLIF(TRIM(k.email_upitra), ''), u.email) AS effective_email,
             u.role,
             u.karyawan_id,
@@ -106,6 +165,11 @@ pub async fn login(
                         u.username,
                         u.password_hash,
                         u.nama_lengkap,
+                        k.nama_depan,
+                        k.nama_tengah,
+                        k.nama_belakang,
+                        k.gelar_depan,
+                        k.gelar_belakang,
                         COALESCE(NULLIF(TRIM(k.email_upitra), ''), u.email) AS effective_email,
                         u.role,
                         u.karyawan_id,
@@ -167,7 +231,14 @@ pub async fn login(
     let user = UserProfile {
         id: row.get("id"),
         username: row.get("username"),
-        nama_lengkap: row.get("nama_lengkap"),
+        nama_lengkap: build_nama_lengkap(
+            row.get::<Option<String>, _>("nama_depan"),
+            row.get::<Option<String>, _>("nama_tengah"),
+            row.get::<Option<String>, _>("nama_belakang"),
+            row.get::<Option<String>, _>("gelar_depan"),
+            row.get::<Option<String>, _>("gelar_belakang"),
+            &row.get::<String, _>("nama_lengkap"),
+        ),
         email: row.get("effective_email"),
         role: row.get("role"),
         karyawan_id: row.get("karyawan_id"),
@@ -284,12 +355,17 @@ pub async fn me(
     State(pool): State<PgPool>,
     auth: AuthUser,
 ) -> Result<impl IntoResponse, AppError> {
-    let user = sqlx::query_as::<_, UserProfile>(
+    let row = sqlx::query(
         r#"
         SELECT
             u.id,
             u.username,
             u.nama_lengkap,
+            k.nama_depan,
+            k.nama_tengah,
+            k.nama_belakang,
+            k.gelar_depan,
+            k.gelar_belakang,
             COALESCE(NULLIF(TRIM(k.email_upitra), ''), u.email) AS email,
             u.role,
             u.karyawan_id
@@ -301,6 +377,22 @@ pub async fn me(
     .bind(auth.user_id)
     .fetch_one(&pool)
     .await?;
+
+    let user = UserProfile {
+        id: row.get("id"),
+        username: row.get("username"),
+        nama_lengkap: build_nama_lengkap(
+            row.get::<Option<String>, _>("nama_depan"),
+            row.get::<Option<String>, _>("nama_tengah"),
+            row.get::<Option<String>, _>("nama_belakang"),
+            row.get::<Option<String>, _>("gelar_depan"),
+            row.get::<Option<String>, _>("gelar_belakang"),
+            &row.get::<String, _>("nama_lengkap"),
+        ),
+        email: row.get("email"),
+        role: row.get("role"),
+        karyawan_id: row.get("karyawan_id"),
+    };
 
     Ok(Json(json!({
         "success": true,

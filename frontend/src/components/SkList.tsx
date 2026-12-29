@@ -4,6 +4,7 @@ import {
   Search,
   Plus,
   Trash2,
+  Pencil,
   Calendar,
   FileText,
   ExternalLink,
@@ -17,6 +18,20 @@ import {
 import { KaryawanSummary, SkWithKaryawan, UserProfile } from '../types';
 import * as api from '../services/api';
 import { FileUploadField } from './FileUploadField';
+import { CollapsibleSection } from './CollapsibleSection';
+import { ConfirmModal } from './ConfirmModal';
+
+const UNIT_SK_OPTIONS = [
+  'Fakultas Sains dan Teknologi (FST)',
+  'Fakultas Ekonomika dan Bisnis (FEB)',
+  'Fakultas Sosial dan Humaniora (FSH)',
+  'Fakultas Kesehatan (FKES)',
+  'MKDU / Mata Kuliah Umum',
+  'Fakultas Teknologi Informasi',
+  'Rektorat / Universitas',
+];
+
+const GOLONGAN_OPTIONS = ['III/a', 'III/b', 'III/c', 'III/d', 'IV/a', 'IV/b', 'IV/c', 'IV/d', 'IV/e'];
 
 interface SkListProps {
   currentUser?: UserProfile | null;
@@ -34,12 +49,21 @@ export const SkList: React.FC<SkListProps> = ({ currentUser }) => {
   // Karyawan list for selecting in create modal
   const [karyawanList, setKaryawanList] = useState<KaryawanSummary[]>([]);
 
-  // Create Modal State
+  // Create / Edit Modal State
   const [showModal, setShowModal] = useState(false);
+  const [editingSkId, setEditingSkId] = useState<number | null>(null);
   const [actionLoading, setActionLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [deleteDialog, setDeleteDialog] = useState<{
+    isOpen: boolean;
+    mode: 'confirm' | 'alert';
+    id?: number;
+    nomorSk?: string;
+    message: string;
+    loading?: boolean;
+  }>({ isOpen: false, mode: 'confirm', message: '' });
 
-  const [formData, setFormData] = useState({
+  const getDefaultFormData = () => ({
     karyawan_id: '',
     nomor_sk: '',
     jenis_sk: 'SK_DOSEN',
@@ -51,6 +75,33 @@ export const SkList: React.FC<SkListProps> = ({ currentUser }) => {
     keterangan: '',
     file_sk: '',
   });
+
+  const [formData, setFormData] = useState(getDefaultFormData);
+
+  const openCreateModal = () => {
+    setEditingSkId(null);
+    setFormData(getDefaultFormData());
+    setErrorMsg(null);
+    setShowModal(true);
+  };
+
+  const openEditModal = (s: SkWithKaryawan) => {
+    setEditingSkId(s.id);
+    setFormData({
+      karyawan_id: s.karyawan_id ? String(s.karyawan_id) : '',
+      nomor_sk: s.nomor_sk || '',
+      jenis_sk: s.jenis_sk || 'SK_DOSEN',
+      tanggal_sk: s.tanggal_sk || '',
+      tanggal_awal_tmt: s.tanggal_awal_tmt || '',
+      unit: s.unit || '',
+      golongan: s.golongan || '',
+      pangkat: s.pangkat || '',
+      keterangan: s.keterangan || '',
+      file_sk: s.file_sk || '',
+    });
+    setErrorMsg(null);
+    setShowModal(true);
+  };
 
   const loadSk = async () => {
     setLoading(true);
@@ -82,17 +133,35 @@ export const SkList: React.FC<SkListProps> = ({ currentUser }) => {
     loadKaryawan();
   }, []);
 
-  const handleDelete = async (id: number, nomorSk: string) => {
-    if (!confirm(`Hapus dokumen SK ${nomorSk}?`)) return;
+  const handleDelete = (id: number, nomorSk: string) => {
+    setDeleteDialog({
+      isOpen: true,
+      mode: 'confirm',
+      id,
+      nomorSk,
+      message: `Hapus dokumen SK '${nomorSk}'? Aksi ini tidak dapat dibatalkan.`,
+      loading: false,
+    });
+  };
+
+  const confirmDeleteSk = async () => {
+    if (!deleteDialog.id) return;
+    setDeleteDialog((prev) => ({ ...prev, loading: true }));
     try {
-      await api.deleteSk(id);
+      await api.deleteSk(deleteDialog.id);
+      setDeleteDialog({ isOpen: false, mode: 'confirm', message: '', loading: false });
       loadSk();
     } catch (err: any) {
-      alert(err.message || 'Gagal menghapus SK');
+      setDeleteDialog({
+        isOpen: true,
+        mode: 'alert',
+        message: err.message || 'Gagal menghapus SK',
+        loading: false,
+      });
     }
   };
 
-  const handleCreate = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.karyawan_id) {
       setErrorMsg('Pilih pegawai / dosen yang bersangkutan.');
@@ -106,32 +175,28 @@ export const SkList: React.FC<SkListProps> = ({ currentUser }) => {
     setActionLoading(true);
     setErrorMsg(null);
     try {
-      await api.createSk({
+      const payload = {
         karyawan_id: Number(formData.karyawan_id),
         nomor_sk: formData.nomor_sk.trim(),
         jenis_sk: formData.jenis_sk,
         tanggal_sk: formData.tanggal_sk || undefined,
         tanggal_awal_tmt: formData.tanggal_awal_tmt || undefined,
         unit: formData.unit.trim() || undefined,
-        golongan: formData.golongan || undefined,
-        pangkat: formData.pangkat || undefined,
+        golongan: formData.golongan.trim() || undefined,
+        pangkat: formData.pangkat.trim() || undefined,
         keterangan: formData.keterangan.trim() || undefined,
         file_sk: formData.file_sk.trim() || undefined,
-      });
+      };
+
+      if (editingSkId !== null) {
+        await api.updateSk(editingSkId, payload);
+      } else {
+        await api.createSk(payload);
+      }
 
       setShowModal(false);
-      setFormData({
-        karyawan_id: '',
-        nomor_sk: '',
-        jenis_sk: 'SK_DOSEN',
-        tanggal_sk: new Date().toISOString().split('T')[0],
-        tanggal_awal_tmt: new Date().toISOString().split('T')[0],
-        unit: 'Fakultas Teknologi Informasi',
-        golongan: 'III/b',
-        pangkat: 'Penata Muda Tk. I',
-        keterangan: '',
-        file_sk: '',
-      });
+      setEditingSkId(null);
+      setFormData(getDefaultFormData());
       loadSk();
     } catch (err: any) {
       setErrorMsg(err.message || 'Gagal menyimpan dokumen SK.');
@@ -186,10 +251,7 @@ export const SkList: React.FC<SkListProps> = ({ currentUser }) => {
         {/* Action Button for Admin vs User */}
         {isAdmin ? (
           <button
-            onClick={() => {
-              setShowModal(true);
-              setErrorMsg(null);
-            }}
+            onClick={openCreateModal}
             className="inline-flex items-center justify-center space-x-2 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2.5 rounded-xl text-xs font-semibold shadow-xs transition transform active:scale-95"
           >
             <Plus className="w-4 h-4" />
@@ -253,7 +315,7 @@ export const SkList: React.FC<SkListProps> = ({ currentUser }) => {
             </div>
             {isAdmin && (
               <button
-                onClick={() => setShowModal(true)}
+                onClick={openCreateModal}
                 className="inline-flex items-center space-x-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition"
               >
                 <Plus className="w-3.5 h-3.5" />
@@ -325,13 +387,22 @@ export const SkList: React.FC<SkListProps> = ({ currentUser }) => {
 
                     {isAdmin && (
                       <td className="py-3.5 px-4 text-right">
-                        <button
-                          onClick={() => handleDelete(s.id, s.nomor_sk)}
-                          className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 border border-transparent hover:border-red-200 transition"
-                          title="Hapus Dokumen SK (Khusus Admin)"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
+                        <div className="inline-flex items-center space-x-1">
+                          <button
+                            onClick={() => openEditModal(s)}
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-blue-50 border border-transparent hover:border-blue-200 transition"
+                            title="Edit Dokumen SK (Khusus Admin)"
+                          >
+                            <Pencil className="w-4 h-4" />
+                          </button>
+                          <button
+                            onClick={() => handleDelete(s.id, s.nomor_sk)}
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 border border-transparent hover:border-red-200 transition"
+                            title="Hapus Dokumen SK (Khusus Admin)"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
                       </td>
                     )}
                   </tr>
@@ -342,19 +413,25 @@ export const SkList: React.FC<SkListProps> = ({ currentUser }) => {
         )}
       </div>
 
-      {/* Modal Terbitkan Dokumen SK Baru (Khusus Admin) */}
+      {/* Modal Terbitkan / Edit Dokumen SK (Khusus Admin) */}
       {showModal && (
         <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 max-w-lg w-full overflow-hidden animate-fadeIn">
+          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 max-w-lg w-full max-h-[92vh] overflow-y-auto animate-fadeIn">
             {/* Modal Header */}
-            <div className="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50">
+            <div className="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50 sticky top-0 z-10">
               <div className="flex items-center space-x-2.5">
                 <div className="w-8 h-8 rounded-xl bg-blue-600 text-white flex items-center justify-center">
                   <FileCheck className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="font-bold text-slate-900 text-sm">Terbitkan Dokumen SK Baru</h3>
-                  <p className="text-[11px] text-slate-500">Input arsip resmi Surat Keputusan kepegawaian</p>
+                  <h3 className="font-bold text-slate-900 text-sm">
+                    {editingSkId !== null ? 'Edit Dokumen SK' : 'Terbitkan Dokumen SK Baru'}
+                  </h3>
+                  <p className="text-[11px] text-slate-500">
+                    {editingSkId !== null
+                      ? 'Perbarui data arsip resmi Surat Keputusan kepegawaian'
+                      : 'Input arsip resmi Surat Keputusan kepegawaian'}
+                  </p>
                 </div>
               </div>
               <button
@@ -374,7 +451,7 @@ export const SkList: React.FC<SkListProps> = ({ currentUser }) => {
             )}
 
             {/* Modal Form */}
-            <form onSubmit={handleCreate} className="p-5 space-y-4 text-xs">
+            <form onSubmit={handleSubmit} className="p-5 space-y-4 text-xs">
               {/* Pegawai Dropdown */}
               <div>
                 <label className="block font-semibold text-slate-700 mb-1">
@@ -395,108 +472,131 @@ export const SkList: React.FC<SkListProps> = ({ currentUser }) => {
                 </select>
               </div>
 
-              {/* Nomor SK */}
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">
-                  Nomor SK Resmi <span className="text-red-500">*</span>
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. 054/SK-REK/UPITRA/2026"
-                  value={formData.nomor_sk}
-                  onChange={(e) => setFormData({ ...formData, nomor_sk: e.target.value })}
-                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 focus:bg-white focus:ring-2 focus:ring-blue-500 font-medium"
-                />
-              </div>
-
-              {/* Jenis SK */}
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">
-                  Jenis Dokumen SK <span className="text-red-500">*</span>
-                </label>
-                <select
-                  value={formData.jenis_sk}
-                  onChange={(e) => setFormData({ ...formData, jenis_sk: e.target.value })}
-                  required
-                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 focus:bg-white focus:ring-2 focus:ring-blue-500 font-medium"
-                >
-                  <option value="SK_DOSEN">SK Pengangkatan Dosen / Pegawai</option>
-                  <option value="SK_MENGAJAR">SK Beban Mengajar / BKD</option>
-                  <option value="KENAIKAN_PANGKAT">SK Kenaikan Pangkat</option>
-                  <option value="SK_PENELITIAN">SK Penelitian Tridharma</option>
-                  <option value="SK_PENGABDIAN">SK Pengabdian Masyarakat</option>
-                  <option value="STUDI_LANJUT_PENETAPAN">SK Studi Lanjut (Penetapan)</option>
-                  <option value="STUDI_LANJUT_PERPANJANGAN">SK Studi Lanjut (Perpanjangan)</option>
-                  <option value="KENAIKAN_GAJI_BERKALA">SK Kenaikan Gaji Berkala</option>
-                  <option value="PERUBAHAN_TUNJANGAN_KINERJA">SK Perubahan Tunjangan Kinerja</option>
-                </select>
-              </div>
-
-              {/* Tanggal SK & TMT Grid */}
-              <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-3">
+                {/* Nomor SK */}
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Tanggal Terbit SK</label>
-                  <input
-                    type="date"
-                    value={formData.tanggal_sk}
-                    onChange={(e) => setFormData({ ...formData, tanggal_sk: e.target.value })}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 focus:bg-white focus:ring-2 focus:ring-blue-500"
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Terhitung Mulai (TMT)</label>
-                  <input
-                    type="date"
-                    value={formData.tanggal_awal_tmt}
-                    onChange={(e) => setFormData({ ...formData, tanggal_awal_tmt: e.target.value })}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 focus:bg-white focus:ring-2 focus:ring-blue-500"
-                  />
-                </div>
-              </div>
-
-              {/* Unit & Golongan Grid */}
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Unit / Fakultas / Prodi</label>
+                  <label className="block font-semibold text-slate-700 mb-1">
+                    Nomor SK Resmi <span className="text-red-500">*</span>
+                  </label>
                   <input
                     type="text"
-                    placeholder="e.g. Fakultas Teknologi Informasi"
-                    value={formData.unit}
-                    onChange={(e) => setFormData({ ...formData, unit: e.target.value })}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 focus:bg-white focus:ring-2 focus:ring-blue-500"
+                    required
+                    placeholder="e.g. 054/SK-REK/UPITRA/2026"
+                    value={formData.nomor_sk}
+                    onChange={(e) => setFormData({ ...formData, nomor_sk: e.target.value })}
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 focus:bg-white focus:ring-2 focus:ring-blue-500 font-medium"
                   />
                 </div>
+
+                {/* Jenis SK */}
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Golongan Ruang</label>
-                  <input
-                    type="text"
-                    placeholder="e.g. III/b"
-                    value={formData.golongan}
-                    onChange={(e) => setFormData({ ...formData, golongan: e.target.value })}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 focus:bg-white focus:ring-2 focus:ring-blue-500"
-                  />
+                  <label className="block font-semibold text-slate-700 mb-1">
+                    Jenis Dokumen SK <span className="text-red-500">*</span>
+                  </label>
+                  <select
+                    value={formData.jenis_sk}
+                    onChange={(e) => setFormData({ ...formData, jenis_sk: e.target.value })}
+                    required
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 focus:bg-white focus:ring-2 focus:ring-blue-500 font-medium"
+                  >
+                    <option value="SK_DOSEN">SK Pengangkatan Dosen / Pegawai</option>
+                    <option value="SK_MENGAJAR">SK Beban Mengajar / BKD</option>
+                    <option value="KENAIKAN_PANGKAT">SK Kenaikan Pangkat</option>
+                    <option value="SK_PENELITIAN">SK Penelitian Tridharma</option>
+                    <option value="SK_PENGABDIAN">SK Pengabdian Masyarakat</option>
+                    <option value="STUDI_LANJUT_PENETAPAN">SK Studi Lanjut (Penetapan)</option>
+                    <option value="STUDI_LANJUT_PERPANJANGAN">SK Studi Lanjut (Perpanjangan)</option>
+                    <option value="KENAIKAN_GAJI_BERKALA">SK Kenaikan Gaji Berkala</option>
+                    <option value="PERUBAHAN_TUNJANGAN_KINERJA">SK Perubahan Tunjangan Kinerja</option>
+                  </select>
                 </div>
               </div>
 
-              {/* Keterangan */}
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">Keterangan / Catatan Tambahan</label>
-                <textarea
-                  rows={2}
-                  placeholder="e.g. Semester Ganjil 2025/2026 atau Kenaikan Jenjang Akademik"
-                  value={formData.keterangan}
-                  onChange={(e) => setFormData({ ...formData, keterangan: e.target.value })}
-                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 focus:bg-white focus:ring-2 focus:ring-blue-500"
-                />
-              </div>
-
+              {/* Langsung ke Upload Berkas SK */}
               <FileUploadField
                 label="Berkas Resmi SK (PDF / Scan Dokumen)"
                 folder="sk"
                 value={formData.file_sk}
                 onChange={(url) => setFormData({ ...formData, file_sk: url })}
               />
+
+              {/* Dropdown Pengelompokan Detail Tambahan */}
+              <CollapsibleSection
+                title="Detail Tambahan SK"
+                subtitle="Tanggal terbit, TMT, unit/fakultas, golongan & keterangan"
+                badge="Opsional"
+              >
+                <div className="space-y-3">
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">Tanggal Terbit SK</label>
+                    <input
+                      type="date"
+                      value={formData.tanggal_sk}
+                      onChange={(e) => setFormData({ ...formData, tanggal_sk: e.target.value })}
+                      className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 focus:bg-white focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">Terhitung Mulai (TMT)</label>
+                    <input
+                      type="date"
+                      value={formData.tanggal_awal_tmt}
+                      onChange={(e) => setFormData({ ...formData, tanggal_awal_tmt: e.target.value })}
+                      className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 focus:bg-white focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-3">
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">Unit / Fakultas / Prodi</label>
+                    <select
+                      value={formData.unit}
+                      onChange={(e) => setFormData({ ...formData, unit: e.target.value })}
+                      className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 focus:bg-white focus:ring-2 focus:ring-blue-500 font-medium"
+                    >
+                      <option value="">-- Pilih Unit / Fakultas --</option>
+                      {UNIT_SK_OPTIONS.map((u) => (
+                        <option key={u} value={u}>
+                          {u}
+                        </option>
+                      ))}
+                      {formData.unit && !UNIT_SK_OPTIONS.includes(formData.unit) && (
+                        <option value={formData.unit}>{formData.unit}</option>
+                      )}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">Golongan Ruang</label>
+                    <select
+                      value={formData.golongan}
+                      onChange={(e) => setFormData({ ...formData, golongan: e.target.value })}
+                      className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 focus:bg-white focus:ring-2 focus:ring-blue-500 font-medium"
+                    >
+                      <option value="">-- Pilih Golongan --</option>
+                      {GOLONGAN_OPTIONS.map((g) => (
+                        <option key={g} value={g}>
+                          {g}
+                        </option>
+                      ))}
+                      {formData.golongan && !GOLONGAN_OPTIONS.includes(formData.golongan) && (
+                        <option value={formData.golongan}>{formData.golongan}</option>
+                      )}
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Keterangan / Catatan Tambahan</label>
+                  <textarea
+                    rows={2}
+                    placeholder="e.g. Semester Ganjil 2025/2026 atau Kenaikan Jenjang Akademik"
+                    value={formData.keterangan}
+                    onChange={(e) => setFormData({ ...formData, keterangan: e.target.value })}
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 focus:bg-white focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+              </CollapsibleSection>
 
               {/* Modal Buttons */}
               <div className="pt-3 border-t border-slate-100 flex items-center justify-end space-x-2">
@@ -514,13 +614,31 @@ export const SkList: React.FC<SkListProps> = ({ currentUser }) => {
                   className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-semibold transition disabled:opacity-50 flex items-center space-x-1.5 shadow-xs"
                 >
                   <FileCheck className="w-3.5 h-3.5" />
-                  <span>{actionLoading ? 'Menyimpan...' : 'Simpan & Terbitkan SK'}</span>
+                  <span>
+                    {actionLoading
+                      ? 'Menyimpan...'
+                      : editingSkId !== null
+                      ? 'Simpan Perubahan SK'
+                      : 'Simpan & Terbitkan SK'}
+                  </span>
                 </button>
               </div>
             </form>
           </div>
         </div>
       )}
+
+      <ConfirmModal
+        isOpen={deleteDialog.isOpen}
+        mode={deleteDialog.mode}
+        variant={deleteDialog.mode === 'alert' ? 'warning' : 'danger'}
+        title={deleteDialog.mode === 'alert' ? 'Gagal Menghapus SK' : 'Hapus Dokumen SK'}
+        message={deleteDialog.message}
+        confirmLabel="Hapus SK"
+        loading={deleteDialog.loading}
+        onConfirm={confirmDeleteSk}
+        onClose={() => setDeleteDialog((prev) => ({ ...prev, isOpen: false, loading: false }))}
+      />
     </div>
   );
 };

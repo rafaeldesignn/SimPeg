@@ -46,6 +46,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         Err(e) => tracing::warn!("Gagal upgrade hash password awal: {}", e),
     }
 
+    match routes::voucher::cleanup_old_weekly_presensi(&pool).await {
+        Ok(deleted) if deleted > 0 => {
+            tracing::info!("Pembersihan mingguan presensi: {} baris pekan lalu dihapus.", deleted);
+        }
+        Ok(_) => {}
+        Err(e) => tracing::warn!("Gagal membersihkan data presensi pekan lalu: {}", e),
+    }
+
     let cors = CorsLayer::new()
         .allow_origin(Any)
         .allow_methods(Any)

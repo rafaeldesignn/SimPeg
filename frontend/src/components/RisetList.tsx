@@ -1,17 +1,20 @@
 import React, { useEffect, useState } from 'react';
 import { ExternalLink, CheckCircle2, Globe, Search, BookOpen, RefreshCw } from 'lucide-react';
-import { KaryawanSummary, PddiktiDosenItem } from '../types';
+import { KaryawanSummary, PddiktiDosenItem, UserProfile } from '../types';
 import * as api from '../services/api';
 
 interface RisetListProps {
   karyawanList: KaryawanSummary[];
+  currentUser?: UserProfile | null;
   onSelectKaryawan: (id: number) => void;
 }
 
 export const RisetList: React.FC<RisetListProps> = ({
   karyawanList,
+  currentUser,
   onSelectKaryawan,
 }) => {
+  const isAdmin = currentUser?.role === 'ADMIN';
   const [search, setSearch] = useState('');
   const [pddiktiItems, setPddiktiItems] = useState<PddiktiDosenItem[]>([]);
   const [loading, setLoading] = useState(false);
@@ -53,10 +56,15 @@ export const RisetList: React.FC<RisetListProps> = ({
       status_integrasi: 'TERHUBUNG_NIDN',
     }));
 
-  const dosenList = pddiktiItems.length > 0 ? pddiktiItems : fallbackList;
+  const rawDosenList = pddiktiItems.length > 0 ? pddiktiItems : fallbackList;
+  const dosenList = isAdmin
+    ? rawDosenList
+    : currentUser?.karyawan_id
+      ? rawDosenList.filter((d) => d.karyawan_id === currentUser.karyawan_id)
+      : [];
 
   const filtered = dosenList.filter((d) => {
-    if (!search.trim()) return true;
+    if (!isAdmin || !search.trim()) return true;
     const q = search.toLowerCase();
     return (
       d.nama_lengkap.toLowerCase().includes(q) ||
@@ -82,21 +90,25 @@ export const RisetList: React.FC<RisetListProps> = ({
             <span>Direktori Riset &amp; Publikasi Dosen</span>
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            Integrasi langsung profil ilmiah dosen di PDDikti, SINTA, Google Scholar, Scopus, ORCID, dan Garuda ({dosenList.length} dosen)
+            {isAdmin
+              ? `Integrasi langsung profil ilmiah dosen di PDDikti, SINTA, Google Scholar, Scopus, ORCID, dan Garuda (${dosenList.length} dosen)`
+              : 'Integrasi langsung profil ilmiah Anda di PDDikti, SINTA, Google Scholar, Scopus, ORCID, dan Garuda'}
           </p>
         </div>
 
         <div className="flex items-center gap-2">
-          <div className="relative w-full sm:w-72">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Cari dosen, NIDN, bidang ilmu..."
-              className="w-full pl-9 pr-3 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
-          </div>
+          {isAdmin && (
+            <div className="relative w-full sm:w-72">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Cari dosen, NIDN, bidang ilmu..."
+                className="w-full pl-9 pr-3 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500"
+              />
+            </div>
+          )}
           <button
             onClick={loadRisetDosen}
             disabled={loading}
@@ -108,6 +120,11 @@ export const RisetList: React.FC<RisetListProps> = ({
         </div>
       </div>
 
+      {filtered.length === 0 ? (
+        <div className="bg-white p-8 rounded-2xl border border-slate-200 text-center text-xs text-slate-500">
+          {loading ? 'Memuat data riset & publikasi...' : 'Data riset & publikasi belum tersedia untuk akun Anda.'}
+        </div>
+      ) : (
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {filtered.map((d) => {
           const initials = d.nama_lengkap.replace(/^(Dr\.|Prof\.|Ir\.)\s*/i, '').charAt(0) || 'D';
@@ -217,6 +234,7 @@ export const RisetList: React.FC<RisetListProps> = ({
           );
         })}
       </div>
+      )}
     </div>
   );
 };
