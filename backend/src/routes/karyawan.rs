@@ -132,9 +132,15 @@ pub async fn list_karyawan(
 
 pub async fn get_karyawan_detail(
     State(pool): State<PgPool>,
-    _auth: AuthUser,
+    auth: AuthUser,
     Path(id): Path<i32>,
 ) -> Result<impl IntoResponse, AppError> {
+    if !auth.is_admin() && auth.karyawan_id != Some(id) {
+        return Err(AppError::Forbidden(
+            "Anda hanya diizinkan melihat profil Anda sendiri.".to_string(),
+        ));
+    }
+
     // 1. Karyawan
     let row_k = sqlx::query(
         r#"
@@ -143,6 +149,7 @@ pub async fn get_karyawan_detail(
             gelar_depan, gelar_belakang, nik, tanggal_masuk, nidn, foto,
             jenis_kelamin::text, tempat_lahir, tanggal_lahir, alamat,
             kota, provinsi, kode_pos, negara, no_hp, email_pribadi, email_upitra,
+            fakultas, prodi,
             no_akte_lahir, file_akte_lahir,
             COALESCE(status_keaktifan::text, 'AKTIF') AS status_keaktifan
         FROM karyawan
@@ -177,6 +184,8 @@ pub async fn get_karyawan_detail(
         no_hp: row_k.get("no_hp"),
         email_pribadi: row_k.get("email_pribadi"),
         email_upitra: row_k.get("email_upitra"),
+        fakultas: row_k.get("fakultas"),
+        prodi: row_k.get("prodi"),
         no_akte_lahir: row_k.get("no_akte_lahir"),
         file_akte_lahir: row_k.get("file_akte_lahir"),
         status_keaktifan: row_k.get("status_keaktifan"),
@@ -532,6 +541,8 @@ pub async fn create_karyawan(
     let negara = clean_opt(&payload.negara);
     let no_hp = clean_opt(&payload.no_hp);
     let email_pribadi = clean_opt(&payload.email_pribadi);
+    let fakultas = clean_opt(&payload.fakultas);
+    let prodi = clean_opt(&payload.prodi);
     let no_akte_lahir = clean_opt(&payload.no_akte_lahir);
     let file_akte_lahir = clean_opt(&payload.file_akte_lahir);
     let jabatan_akademik = clean_opt(&payload.jabatan_akademik);
@@ -554,13 +565,15 @@ pub async fn create_karyawan(
             gelar_depan, gelar_belakang, nik, tanggal_masuk, nidn, foto,
             jenis_kelamin, tempat_lahir, tanggal_lahir, alamat,
             kota, provinsi, kode_pos, negara, no_hp, email_pribadi, email_upitra,
+            fakultas, prodi,
             no_akte_lahir, file_akte_lahir, status_keaktifan
         ) VALUES (
             $1::tipe_karyawan_enum, $2, $3, $4,
             $5, $6, $7, $8, $9, $10,
             $11::jenis_kelamin_enum, $12, $13, $14,
             $15, $16, $17, COALESCE($18, 'Indonesia'), $19, $20, $21,
-            $22, $23, $24::status_keaktifan_enum
+            $22, $23,
+            $24, $25, $26::status_keaktifan_enum
         )
         RETURNING id
         "#,
@@ -586,6 +599,8 @@ pub async fn create_karyawan(
     .bind(&no_hp)
     .bind(&email_pribadi)
     .bind(&initial_email_upitra)
+    .bind(&fakultas)
+    .bind(&prodi)
     .bind(&no_akte_lahir)
     .bind(&file_akte_lahir)
     .bind(status_keaktifan)
@@ -816,9 +831,11 @@ pub async fn update_karyawan(
             no_hp = COALESCE($20, no_hp),
             email_pribadi = COALESCE($21, email_pribadi),
             email_upitra = COALESCE($22, email_upitra),
-            no_akte_lahir = COALESCE($23, no_akte_lahir),
-            file_akte_lahir = COALESCE($24, file_akte_lahir),
-            status_keaktifan = COALESCE($25::status_keaktifan_enum, status_keaktifan)
+            fakultas = COALESCE($23, fakultas),
+            prodi = COALESCE($24, prodi),
+            no_akte_lahir = COALESCE($25, no_akte_lahir),
+            file_akte_lahir = COALESCE($26, file_akte_lahir),
+            status_keaktifan = COALESCE($27::status_keaktifan_enum, status_keaktifan)
         WHERE id = $1
         "#,
     )
@@ -844,6 +861,8 @@ pub async fn update_karyawan(
     .bind(clean_opt(&payload.no_hp))
     .bind(clean_opt(&payload.email_pribadi))
     .bind(&normalized_email_upitra)
+    .bind(clean_opt(&payload.fakultas))
+    .bind(clean_opt(&payload.prodi))
     .bind(clean_opt(&payload.no_akte_lahir))
     .bind(clean_opt(&payload.file_akte_lahir))
     .bind(&allowed_status)
@@ -961,21 +980,36 @@ pub async fn delete_karyawan(
     AdminUser(admin): AdminUser,
     Path(id): Path<i32>,
 ) -> Result<impl IntoResponse, AppError> {
+    let mut tx = pool.begin().await?;
+
+    // Hapus akun login terkait terlebih dahulu agar tidak menjadi akun yatim (karyawan_id = NULL)
+    sqlx::query("DELETE FROM user_sessions WHERE user_id IN (SELECT id FROM users WHERE karyawan_id = $1)")
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+
+    sqlx::query("DELETE FROM users WHERE karyawan_id = $1")
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+
     let result = sqlx::query("DELETE FROM karyawan WHERE id = $1")
         .bind(id)
-        .execute(&pool)
+        .execute(&mut *tx)
         .await?;
 
     if result.rows_affected() == 0 {
         return Err(AppError::NotFound(format!("Karyawan ID {} tidak ditemukan", id)));
     }
 
+    tx.commit().await?;
+
     log_audit(
         &pool,
         Some(&admin),
         "HAPUS_PEGAWAI",
         "PEGAWAI",
-        &format!("Menghapus pegawai #{}", id),
+        &format!("Menghapus pegawai #{} beserta akun login terkait", id),
     )
     .await;
 
@@ -985,12 +1019,23 @@ pub async fn delete_karyawan(
     })))
 }
 
+fn ensure_owner_or_admin(auth: &AuthUser, karyawan_id: i32) -> Result<(), AppError> {
+    if !auth.is_admin() && auth.karyawan_id != Some(karyawan_id) {
+        return Err(AppError::Forbidden(
+            "Anda hanya diizinkan mengelola data milik Anda sendiri.".to_string(),
+        ));
+    }
+    Ok(())
+}
+
 // Sub-resources: Pendidikan
 pub async fn add_pendidikan(
     State(pool): State<PgPool>,
+    auth: AuthUser,
     Path(karyawan_id): Path<i32>,
     Json(payload): Json<CreatePendidikanRequest>,
 ) -> Result<impl IntoResponse, AppError> {
+    ensure_owner_or_admin(&auth, karyawan_id)?;
     // Validasi aturan: maksimal 8 gelar akademik dari jenjang S1 s/d S3
     if ["S1", "S2", "S3"].contains(&payload.tingkat.as_str()) {
         let count_s1_s3: i64 = sqlx::query_scalar(
@@ -1053,8 +1098,19 @@ pub async fn add_pendidikan(
 
 pub async fn delete_pendidikan(
     State(pool): State<PgPool>,
+    auth: AuthUser,
     Path(id): Path<i32>,
 ) -> Result<impl IntoResponse, AppError> {
+    let owner_id: Option<i32> = sqlx::query_scalar(
+        "SELECT COALESCE(p.karyawan_id, d.karyawan_id) FROM pendidikan p LEFT JOIN dosen d ON d.id = p.dosen_id WHERE p.id = $1",
+    )
+    .bind(id)
+    .fetch_optional(&pool)
+    .await?
+    .flatten();
+    let owner = owner_id.ok_or_else(|| AppError::NotFound("Data pendidikan tidak ditemukan".to_string()))?;
+    ensure_owner_or_admin(&auth, owner)?;
+
     sqlx::query("DELETE FROM pendidikan WHERE id = $1")
         .bind(id)
         .execute(&pool)
@@ -1065,9 +1121,11 @@ pub async fn delete_pendidikan(
 // Sub-resources: Kepangkatan
 pub async fn add_kepangkatan(
     State(pool): State<PgPool>,
+    auth: AuthUser,
     Path(karyawan_id): Path<i32>,
     Json(payload): Json<CreateKepangkatanRequest>,
 ) -> Result<impl IntoResponse, AppError> {
+    ensure_owner_or_admin(&auth, karyawan_id)?;
     let dosen_id: i32 = sqlx::query_scalar("SELECT id FROM dosen WHERE karyawan_id = $1")
         .bind(karyawan_id)
         .fetch_optional(&pool)
@@ -1096,8 +1154,18 @@ pub async fn add_kepangkatan(
 
 pub async fn delete_kepangkatan(
     State(pool): State<PgPool>,
+    auth: AuthUser,
     Path(id): Path<i32>,
 ) -> Result<impl IntoResponse, AppError> {
+    let owner_id: Option<i32> = sqlx::query_scalar(
+        "SELECT d.karyawan_id FROM kepangkatan k JOIN dosen d ON d.id = k.dosen_id WHERE k.id = $1",
+    )
+    .bind(id)
+    .fetch_optional(&pool)
+    .await?;
+    let owner = owner_id.ok_or_else(|| AppError::NotFound("Data kepangkatan tidak ditemukan".to_string()))?;
+    ensure_owner_or_admin(&auth, owner)?;
+
     sqlx::query("DELETE FROM kepangkatan WHERE id = $1")
         .bind(id)
         .execute(&pool)
@@ -1108,9 +1176,11 @@ pub async fn delete_kepangkatan(
 // Sub-resources: Jabatan Fungsional
 pub async fn add_jabatan_fungsional(
     State(pool): State<PgPool>,
+    auth: AuthUser,
     Path(karyawan_id): Path<i32>,
     Json(payload): Json<CreateJabatanFungsionalRequest>,
 ) -> Result<impl IntoResponse, AppError> {
+    ensure_owner_or_admin(&auth, karyawan_id)?;
     let dosen_id: i32 = sqlx::query_scalar("SELECT id FROM dosen WHERE karyawan_id = $1")
         .bind(karyawan_id)
         .fetch_optional(&pool)
@@ -1140,8 +1210,18 @@ pub async fn add_jabatan_fungsional(
 
 pub async fn delete_jabatan_fungsional(
     State(pool): State<PgPool>,
+    auth: AuthUser,
     Path(id): Path<i32>,
 ) -> Result<impl IntoResponse, AppError> {
+    let owner_id: Option<i32> = sqlx::query_scalar(
+        "SELECT d.karyawan_id FROM jabatan_fungsional jf JOIN dosen d ON d.id = jf.dosen_id WHERE jf.id = $1",
+    )
+    .bind(id)
+    .fetch_optional(&pool)
+    .await?;
+    let owner = owner_id.ok_or_else(|| AppError::NotFound("Data jabatan fungsional tidak ditemukan".to_string()))?;
+    ensure_owner_or_admin(&auth, owner)?;
+
     sqlx::query("DELETE FROM jabatan_fungsional WHERE id = $1")
         .bind(id)
         .execute(&pool)
@@ -1152,9 +1232,11 @@ pub async fn delete_jabatan_fungsional(
 // Sub-resources: Keluarga
 pub async fn add_keluarga(
     State(pool): State<PgPool>,
+    auth: AuthUser,
     Path(karyawan_id): Path<i32>,
     Json(payload): Json<CreateKeluargaRequest>,
 ) -> Result<impl IntoResponse, AppError> {
+    ensure_owner_or_admin(&auth, karyawan_id)?;
     let dosen_id: Option<i32> = sqlx::query_scalar("SELECT id FROM dosen WHERE karyawan_id = $1")
         .bind(karyawan_id)
         .fetch_optional(&pool)
@@ -1197,8 +1279,19 @@ pub async fn add_keluarga(
 
 pub async fn delete_keluarga(
     State(pool): State<PgPool>,
+    auth: AuthUser,
     Path(id): Path<i32>,
 ) -> Result<impl IntoResponse, AppError> {
+    let owner_id: Option<i32> = sqlx::query_scalar(
+        "SELECT COALESCE(k.karyawan_id, d.karyawan_id) FROM keluarga k LEFT JOIN dosen d ON d.id = k.dosen_id WHERE k.id = $1",
+    )
+    .bind(id)
+    .fetch_optional(&pool)
+    .await?
+    .flatten();
+    let owner = owner_id.ok_or_else(|| AppError::NotFound("Data keluarga tidak ditemukan".to_string()))?;
+    ensure_owner_or_admin(&auth, owner)?;
+
     sqlx::query("DELETE FROM keluarga WHERE id = $1")
         .bind(id)
         .execute(&pool)
@@ -1209,9 +1302,11 @@ pub async fn delete_keluarga(
 // Sub-resources: Anak
 pub async fn add_anak(
     State(pool): State<PgPool>,
+    auth: AuthUser,
     Path(karyawan_id): Path<i32>,
     Json(payload): Json<CreateAnakRequest>,
 ) -> Result<impl IntoResponse, AppError> {
+    ensure_owner_or_admin(&auth, karyawan_id)?;
     let dosen_id: Option<i32> = sqlx::query_scalar("SELECT id FROM dosen WHERE karyawan_id = $1")
         .bind(karyawan_id)
         .fetch_optional(&pool)
@@ -1253,8 +1348,19 @@ pub async fn add_anak(
 
 pub async fn delete_anak(
     State(pool): State<PgPool>,
+    auth: AuthUser,
     Path(id): Path<i32>,
 ) -> Result<impl IntoResponse, AppError> {
+    let owner_id: Option<i32> = sqlx::query_scalar(
+        "SELECT COALESCE(a.karyawan_id, d.karyawan_id) FROM anak a LEFT JOIN dosen d ON d.id = a.dosen_id WHERE a.id = $1",
+    )
+    .bind(id)
+    .fetch_optional(&pool)
+    .await?
+    .flatten();
+    let owner = owner_id.ok_or_else(|| AppError::NotFound("Data anak tidak ditemukan".to_string()))?;
+    ensure_owner_or_admin(&auth, owner)?;
+
     sqlx::query("DELETE FROM anak WHERE id = $1")
         .bind(id)
         .execute(&pool)
@@ -1265,9 +1371,11 @@ pub async fn delete_anak(
 // Sub-resources: Info Tambahan
 pub async fn add_info_tambahan(
     State(pool): State<PgPool>,
+    auth: AuthUser,
     Path(karyawan_id): Path<i32>,
     Json(payload): Json<CreateInfoTambahanRequest>,
 ) -> Result<impl IntoResponse, AppError> {
+    ensure_owner_or_admin(&auth, karyawan_id)?;
     let dosen_id: Option<i32> = sqlx::query_scalar("SELECT id FROM dosen WHERE karyawan_id = $1")
         .bind(karyawan_id)
         .fetch_optional(&pool)
@@ -1300,8 +1408,19 @@ pub async fn add_info_tambahan(
 
 pub async fn delete_info_tambahan(
     State(pool): State<PgPool>,
+    auth: AuthUser,
     Path(id): Path<i32>,
 ) -> Result<impl IntoResponse, AppError> {
+    let owner_id: Option<i32> = sqlx::query_scalar(
+        "SELECT COALESCE(i.karyawan_id, d.karyawan_id) FROM info_tambahan i LEFT JOIN dosen d ON d.id = i.dosen_id WHERE i.id = $1",
+    )
+    .bind(id)
+    .fetch_optional(&pool)
+    .await?
+    .flatten();
+    let owner = owner_id.ok_or_else(|| AppError::NotFound("Info tambahan tidak ditemukan".to_string()))?;
+    ensure_owner_or_admin(&auth, owner)?;
+
     sqlx::query("DELETE FROM info_tambahan WHERE id = $1")
         .bind(id)
         .execute(&pool)

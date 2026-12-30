@@ -131,6 +131,8 @@ export interface Karyawan {
   no_hp?: string | null;
   email_pribadi?: string | null;
   email_upitra?: string | null;
+  fakultas?: string | null;
+  prodi?: string | null;
   no_akte_lahir?: string | null;
   file_akte_lahir?: string | null;
   status_keaktifan?: StatusKeaktifan | string | null;

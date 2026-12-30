@@ -210,7 +210,7 @@ export const IzinCutiView: React.FC<IzinCutiViewProps> = ({
             )}
           </div>
           <p className="text-xs text-slate-500 mt-1">
-            Pengajuan izin, sakit, cuti, dan tugas dinas dengan lampiran surat PDF/foto serta otomatis sinkron dengan presensi & voucher harian.
+            Pengajuan izin, sakit, cuti, dan tugas dinas dengan lampiran surat PDF/foto yang otomatis tercatat pada status presensi harian.
           </p>
         </div>
 
@@ -291,17 +291,22 @@ export const IzinCutiView: React.FC<IzinCutiViewProps> = ({
       <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center space-x-2 text-xs">
           <span className="font-semibold text-slate-600">Filter Status:</span>
-          {['', 'MENUNGGU', 'DISETUJUI', 'DITOLAK'].map((st) => (
+          {[
+            { value: '', label: 'Semua' },
+            { value: 'MENUNGGU', label: 'Menunggu' },
+            { value: 'DISETUJUI', label: 'Disetujui' },
+            { value: 'DITOLAK', label: 'Ditolak' },
+          ].map((st) => (
             <button
-              key={st || 'ALL'}
-              onClick={() => setStatusFilter(st)}
+              key={st.value || 'ALL'}
+              onClick={() => setStatusFilter(st.value)}
               className={`px-3 py-1.5 rounded-xl font-semibold transition ${
-                statusFilter === st
+                statusFilter === st.value
                   ? 'bg-blue-600 text-white'
                   : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
               }`}
             >
-              {st || 'Semua'}
+              {st.label}
             </button>
           ))}
         </div>

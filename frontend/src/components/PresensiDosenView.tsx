@@ -85,14 +85,14 @@ export const PresensiDosenView: React.FC<PresensiDosenViewProps> = ({ currentUse
       setFeedbackMsg({
         type: 'success',
         text: isLate
-          ? `Clock In berhasil tercatat. Status: TERLAMBAT (+${res.keterlambatan_menit} menit).`
-          : 'Clock In berhasil tercatat TEPAT WAKTU (≤ 08:00 WIB).',
+          ? `Absen masuk berhasil tercatat. Status: TERLAMBAT (+${res.keterlambatan_menit} menit).`
+          : 'Absen masuk berhasil tercatat TEPAT WAKTU (≤ 08:00 WIB).',
       });
       setKeterangan('');
       await loadMyPresensi();
       window.dispatchEvent(new Event('simpeg:presensi-updated'));
     } catch (err: any) {
-      setFeedbackMsg({ type: 'error', text: err?.message || 'Gagal melakukan Clock In.' });
+      setFeedbackMsg({ type: 'error', text: err?.message || 'Gagal melakukan Absen Masuk.' });
     } finally {
       setActionLoading(false);
     }
@@ -106,12 +106,12 @@ export const PresensiDosenView: React.FC<PresensiDosenViewProps> = ({ currentUse
       const res = await api.clockOut({ karyawan_id: currentUser.karyawan_id });
       setFeedbackMsg({
         type: 'success',
-        text: `Clock Out berhasil dicatat pada pukul ${res?.jam_keluar || currentTime.toLocaleTimeString('id-ID', { hour12: false })} WIB.`,
+        text: `Absen keluar berhasil dicatat pada pukul ${res?.jam_keluar || currentTime.toLocaleTimeString('id-ID', { hour12: false })} WIB.`,
       });
       await loadMyPresensi();
       window.dispatchEvent(new Event('simpeg:presensi-updated'));
     } catch (err: any) {
-      setFeedbackMsg({ type: 'error', text: err?.message || 'Gagal melakukan Clock Out.' });
+      setFeedbackMsg({ type: 'error', text: err?.message || 'Gagal melakukan Absen Keluar.' });
     } finally {
       setActionLoading(false);
     }
@@ -135,9 +135,9 @@ export const PresensiDosenView: React.FC<PresensiDosenViewProps> = ({ currentUse
   };
 
   const todayStatusLabel = !todayRecord
-    ? 'Belum Clock In'
+    ? 'Belum Absen Masuk'
     : todayRecord.status === 'TERLAMBAT'
-      ? `Terlambat (+${todayRecord.keterlambatan_menit} mnt)`
+      ? `Terlambat (+${todayRecord.keterlambatan_menit} menit)`
       : todayRecord.status === 'HADIR'
         ? 'Tepat Waktu'
         : todayRecord.status;
@@ -145,7 +145,7 @@ export const PresensiDosenView: React.FC<PresensiDosenViewProps> = ({ currentUse
   const todayStatusColor = !todayRecord
     ? 'text-slate-700'
     : todayRecord.status === 'TERLAMBAT'
-      ? 'text-amber-700'
+      ? 'text-rose-700'
       : todayRecord.status === 'HADIR'
         ? 'text-emerald-700'
         : 'text-sky-700';
@@ -163,11 +163,11 @@ export const PresensiDosenView: React.FC<PresensiDosenViewProps> = ({ currentUse
               <UserCheck className="w-3.5 h-3.5" />
               <span>Presensi Mandiri • {currentUser.role}</span>
             </div>
-            <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white">
+            <h1 className="text-2xl sm:text-3xl font-bold tracking-normal text-white">
               {currentUser.nama_lengkap}
             </h1>
             <p className="text-xs sm:text-sm text-emerald-100/85 max-w-xl leading-relaxed">
-              Catat kehadiran masuk dan pulang harian Anda. Clock In sebelum atau tepat pukul{' '}
+              Catat kehadiran masuk dan pulang harian Anda. Absen masuk sebelum atau tepat pukul{' '}
               <strong className="text-white">08:00 WIB</strong> tercatat{' '}
               <strong className="text-emerald-300">Tepat Waktu</strong>.
             </p>
@@ -193,10 +193,17 @@ export const PresensiDosenView: React.FC<PresensiDosenViewProps> = ({ currentUse
               })}
             </div>
             <div className="mt-3 pt-2.5 border-t border-white/15">
-              {isPastEight ? (
+              {todayRecord ? (
+                <span className="inline-flex items-center space-x-1.5 text-[11px] font-bold text-emerald-200 bg-emerald-500/20 px-2.5 py-1 rounded-full border border-emerald-300/30">
+                  <CheckCircle2 className="w-3 h-3" />
+                  <span>
+                    {todayRecord.jam_keluar ? 'Presensi Hari Ini Selesai' : 'Sudah Absen Masuk'}
+                  </span>
+                </span>
+              ) : isPastEight ? (
                 <span className="inline-flex items-center space-x-1.5 text-[11px] font-bold text-amber-200 bg-amber-500/20 px-2.5 py-1 rounded-full border border-amber-300/30">
                   <AlertTriangle className="w-3 h-3" />
-                  <span>Lewat 08:00 (+{minutesPastEight} mnt)</span>
+                  <span>Lewat 08:00 (+{minutesPastEight} menit)</span>
                 </span>
               ) : (
                 <span className="inline-flex items-center space-x-1.5 text-[11px] font-bold text-emerald-200 bg-emerald-500/20 px-2.5 py-1 rounded-full border border-emerald-300/30">
@@ -238,7 +245,7 @@ export const PresensiDosenView: React.FC<PresensiDosenViewProps> = ({ currentUse
             {todayRecord?.jam_keluar
               ? 'Presensi hari ini selesai'
               : todayRecord
-                ? 'Jangan lupa Clock Out saat pulang'
+                ? 'Jangan lupa Absen Keluar saat pulang'
                 : 'Belum ada catatan masuk hari ini'}
           </div>
         </div>
@@ -262,17 +269,17 @@ export const PresensiDosenView: React.FC<PresensiDosenViewProps> = ({ currentUse
       </div>
 
       {/* Main Content: Action Card + Personal History */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Action Card (Clock In / Clock Out Pribadi) */}
-        <div className="lg:col-span-5 bg-white p-6 rounded-3xl border border-slate-200/80 shadow-sm space-y-5 h-fit">
+      <div className="grid grid-cols-1 lg:grid-cols-[310px_1fr] gap-5 items-start">
+        {/* Action Card (Absen Masuk / Absen Keluar Pribadi) */}
+        <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm space-y-4">
           <div className="border-b border-slate-100 pb-3">
             <h2 className="font-extrabold text-slate-900 text-sm flex items-center space-x-2">
               <UserCheck className="w-4 h-4 text-emerald-600" />
               <span>
                 {!todayRecord
-                  ? 'Clock In Kehadiran Saya'
+                  ? 'Absen Masuk Hari Ini'
                   : !todayRecord.jam_keluar
-                    ? 'Clock Out Kepulangan'
+                    ? 'Absen Keluar Hari Ini'
                     : 'Kehadiran Hari Ini Tercatat'}
               </span>
             </h2>
@@ -331,7 +338,7 @@ export const PresensiDosenView: React.FC<PresensiDosenViewProps> = ({ currentUse
 
               <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-1.5 text-[11px]">
                 <div className="flex items-center justify-between">
-                  <span className="text-slate-500">Waktu Clock In</span>
+                  <span className="text-slate-500">Waktu Absen Masuk</span>
                   <span className="font-mono font-bold text-slate-900">
                     {currentTime.toLocaleTimeString('id-ID', { hour12: false })} WIB
                   </span>
@@ -341,11 +348,11 @@ export const PresensiDosenView: React.FC<PresensiDosenViewProps> = ({ currentUse
                   <span
                     className={`font-bold px-2 py-0.5 rounded-full text-[10px] ${
                       isPastEight
-                        ? 'bg-amber-100 text-amber-800'
-                        : 'bg-emerald-100 text-emerald-800'
+                        ? 'bg-rose-100 text-rose-700 border border-rose-200'
+                        : 'bg-emerald-100 text-emerald-800 border border-emerald-200'
                     }`}
                   >
-                    {isPastEight ? `TERLAMBAT (+${minutesPastEight} mnt)` : 'TEPAT WAKTU'}
+                    {isPastEight ? `TERLAMBAT (+${minutesPastEight} menit)` : 'TEPAT WAKTU'}
                   </span>
                 </div>
               </div>
@@ -356,42 +363,22 @@ export const PresensiDosenView: React.FC<PresensiDosenViewProps> = ({ currentUse
                 className="w-full py-3.5 px-4 rounded-2xl font-bold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 shadow-md shadow-emerald-600/20 transition flex items-center justify-center space-x-2 text-xs"
               >
                 <Clock className="w-4 h-4" />
-                <span>{actionLoading ? 'Mencatat Presensi...' : 'Clock In Sekarang'}</span>
+                <span>{actionLoading ? 'Mencatat Presensi...' : 'Absen Masuk'}</span>
               </button>
             </form>
           ) : (
             <div className="space-y-4 text-xs">
-              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <span className="text-slate-500">Status</span>
-                  <span
-                    className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
-                      todayRecord.status === 'TERLAMBAT'
-                        ? 'bg-amber-100 text-amber-900 border border-amber-200'
-                        : todayRecord.status === 'HADIR'
-                          ? 'bg-emerald-100 text-emerald-900 border border-emerald-200'
-                          : 'bg-sky-100 text-sky-900 border border-sky-200'
-                    }`}
-                  >
-                    {todayStatusLabel}
-                  </span>
+              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-slate-500">Lokasi Tercatat</span>
+                  <span className="font-semibold text-slate-800">{todayRecord.lokasi || 'Kampus UPITRA'}</span>
                 </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-slate-500">Jam Masuk</span>
-                  <span className="font-mono font-bold text-slate-900">
-                    {todayRecord.jam_masuk ? `${todayRecord.jam_masuk.slice(0, 8)} WIB` : '-'}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-slate-500">Jam Pulang</span>
-                  <span className="font-mono font-bold text-slate-900">
-                    {todayRecord.jam_keluar ? `${todayRecord.jam_keluar.slice(0, 8)} WIB` : 'Belum Clock Out'}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-slate-500">Lokasi</span>
-                  <span className="font-semibold text-slate-800">{todayRecord.lokasi || '-'}</span>
-                </div>
+                {todayRecord.keterangan && (
+                  <div className="pt-2 border-t border-slate-200/70">
+                    <span className="text-slate-500 block text-[11px] mb-0.5">Catatan</span>
+                    <span className="font-medium text-slate-800">{todayRecord.keterangan}</span>
+                  </div>
+                )}
               </div>
 
               {!todayRecord.jam_keluar ? (
@@ -402,7 +389,7 @@ export const PresensiDosenView: React.FC<PresensiDosenViewProps> = ({ currentUse
                   className="w-full py-3.5 px-4 rounded-2xl font-bold text-white bg-rose-600 hover:bg-rose-700 disabled:opacity-50 shadow-md shadow-rose-600/20 transition flex items-center justify-center space-x-2 text-xs"
                 >
                   <LogOut className="w-4 h-4" />
-                  <span>{actionLoading ? 'Menyimpan...' : 'Clock Out Sekarang'}</span>
+                  <span>{actionLoading ? 'Menyimpan...' : 'Absen Keluar'}</span>
                 </button>
               ) : (
                 <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-bold flex items-center justify-center space-x-2">
@@ -415,7 +402,7 @@ export const PresensiDosenView: React.FC<PresensiDosenViewProps> = ({ currentUse
         </div>
 
         {/* Riwayat Presensi Pribadi */}
-        <div className="lg:col-span-7 bg-white p-6 rounded-3xl border border-slate-200/80 shadow-sm space-y-4">
+        <div className="min-w-0 bg-white p-5 sm:p-6 rounded-2xl border border-slate-200/80 shadow-sm space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-3">
             <div>
               <h2 className="font-extrabold text-slate-900 text-sm flex items-center space-x-2">
@@ -450,10 +437,10 @@ export const PresensiDosenView: React.FC<PresensiDosenViewProps> = ({ currentUse
             </div>
           </div>
 
-          <div className="overflow-x-auto rounded-2xl border border-slate-200/80">
+          <div className="overflow-x-auto max-h-[420px] overflow-y-auto rounded-2xl border border-slate-200/80">
             <table className="w-full text-left text-xs border-collapse">
-              <thead>
-                <tr className="border-b border-slate-200/80 bg-slate-50 text-[10px] font-black uppercase tracking-wider text-slate-400">
+              <thead className="sticky top-0 z-10 bg-slate-50">
+                <tr className="border-b border-slate-200/80 text-[10px] font-black uppercase tracking-wider text-slate-500">
                   <th className="py-3 px-4">Tanggal</th>
                   <th className="py-3 px-4">Masuk</th>
                   <th className="py-3 px-4">Pulang</th>
@@ -488,9 +475,9 @@ export const PresensiDosenView: React.FC<PresensiDosenViewProps> = ({ currentUse
                         </td>
                         <td className="py-3 px-4 whitespace-nowrap">
                           {isLate ? (
-                            <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-200">
-                              <AlertTriangle className="w-3 h-3 text-amber-600" />
-                              <span>Terlambat (+{item.keterlambatan_menit} mnt)</span>
+                            <span className="inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700 border border-rose-200">
+                              <AlertTriangle className="w-3 h-3 text-rose-600" />
+                              <span>Terlambat (+{item.keterlambatan_menit} menit)</span>
                             </span>
                           ) : item.status === 'HADIR' ? (
                             <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-900 border border-emerald-200">

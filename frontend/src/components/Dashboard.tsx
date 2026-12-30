@@ -74,6 +74,8 @@ export const Dashboard: React.FC<DashboardProps> = ({
   const [myRiset, setMyRiset] = useState<RisetPenelitianItem[]>([]);
   const [myDosenProfile, setMyDosenProfile] = useState<Dosen | null>(null);
   const [myNidn, setMyNidn] = useState<string | null>(null);
+  const [myFakultas, setMyFakultas] = useState<string | null>(null);
+  const [myProdi, setMyProdi] = useState<string | null>(null);
 
   const loadAttendanceData = async () => {
     setAttendanceLoading(true);
@@ -121,6 +123,8 @@ export const Dashboard: React.FC<DashboardProps> = ({
       setMyRiset([]);
       setMyDosenProfile(null);
       setMyNidn(null);
+      setMyFakultas(null);
+      setMyProdi(null);
       return;
     }
     try {
@@ -131,6 +135,8 @@ export const Dashboard: React.FC<DashboardProps> = ({
       setMyRiset(risetData);
       setMyDosenProfile(detail?.dosen || null);
       setMyNidn(detail?.karyawan?.nidn || null);
+      setMyFakultas(detail?.karyawan?.fakultas || null);
+      setMyProdi(detail?.karyawan?.prodi || null);
     } catch (err) {
       console.error('Gagal memuat riset & tautan saya:', err);
       setMyRiset([]);
@@ -257,13 +263,13 @@ export const Dashboard: React.FC<DashboardProps> = ({
         type: 'success',
         text:
           res.status === 'TERLAMBAT'
-            ? `Clock In berhasil tercatat (Terlambat +${res.keterlambatan_menit} menit).`
-            : 'Clock In berhasil tercatat Tepat Waktu!',
+            ? `Absen masuk berhasil tercatat (Terlambat +${res.keterlambatan_menit} menit).`
+            : 'Absen masuk berhasil tercatat Tepat Waktu!',
       });
       await loadAttendanceData();
       window.dispatchEvent(new Event('simpeg:presensi-updated'));
     } catch (err: any) {
-      setQuickFeedback({ type: 'error', text: err.message || 'Gagal Clock In' });
+      setQuickFeedback({ type: 'error', text: err.message || 'Gagal melakukan Absen Masuk' });
     } finally {
       setQuickActionLoading(false);
     }
@@ -277,12 +283,12 @@ export const Dashboard: React.FC<DashboardProps> = ({
       const res = await api.clockOut({ karyawan_id: currentUser.karyawan_id });
       setQuickFeedback({
         type: 'success',
-        text: `Clock Out berhasil dicatat pukul ${res.jam_keluar} WIB.`,
+        text: `Absen keluar berhasil dicatat pukul ${res.jam_keluar} WIB.`,
       });
       await loadAttendanceData();
       window.dispatchEvent(new Event('simpeg:presensi-updated'));
     } catch (err: any) {
-      setQuickFeedback({ type: 'error', text: err.message || 'Gagal Clock Out' });
+      setQuickFeedback({ type: 'error', text: err.message || 'Gagal melakukan Absen Keluar' });
     } finally {
       setQuickActionLoading(false);
     }
@@ -345,7 +351,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
               Dashboard Monitoring Kepegawaian
             </h2>
             <p className="text-xs text-slate-500 max-w-2xl">
-              Pantau rekap kehadiran dosen & tendik hari ini (sudah Clock In, tepat waktu, terlambat, hingga belum hadir) serta kelola data SDM dan SK.
+              Pantau rekap kehadiran pegawai hari ini (sudah absen masuk, tepat waktu, terlambat, hingga belum hadir) serta kelola data SDM dan SK.
             </p>
           </div>
 
@@ -357,16 +363,6 @@ export const Dashboard: React.FC<DashboardProps> = ({
               <Users className="w-4 h-4" />
               <span>Kelola Pegawai</span>
             </button>
-
-            {onNavigateToPresensi && (
-              <button
-                onClick={onNavigateToPresensi}
-                className="inline-flex items-center space-x-2 bg-amber-500 hover:bg-amber-600 text-white px-4 py-2.5 rounded-xl text-xs font-semibold shadow-xs transition"
-              >
-                <Clock className="w-4 h-4" />
-                <span>Halaman Presensi</span>
-              </button>
-            )}
 
             <button
               onClick={onNavigateToSk}
@@ -393,7 +389,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 </span>
               </div>
               <p className="text-xs text-slate-500 mt-0.5">
-                Klik kategori di bawah untuk melihat siapa saja yang sudah Clock In, tepat waktu, terlambat, atau belum masuk.
+                Klik kategori di bawah untuk melihat daftar kehadiran. Angka <strong>Terlambat</strong> dan <strong>Tepat Waktu</strong> adalah bagian dari <strong>Sudah Absen Masuk</strong>.
               </p>
             </div>
 
@@ -431,12 +427,15 @@ export const Dashboard: React.FC<DashboardProps> = ({
             >
               <div className="flex items-center justify-between">
                 <span className={`text-[11px] font-bold uppercase tracking-wider ${activeTab === 'sudah_clock_in' ? 'text-blue-100' : 'text-slate-500'}`}>
-                  Sudah Clock In
+                  Sudah Absen Masuk
                 </span>
                 <UserCheck className={`w-4 h-4 ${activeTab === 'sudah_clock_in' ? 'text-white' : 'text-blue-600'}`} />
               </div>
-              <div className="mt-2 flex items-baseline">
+              <div className="mt-2 flex items-baseline space-x-2">
                 <span className="text-2xl font-bold">{sudahHadirCount}</span>
+                <span className={`text-[10px] ${activeTab === 'sudah_clock_in' ? 'text-blue-100' : 'text-slate-400'}`}>
+                  tepat waktu + terlambat
+                </span>
               </div>
             </button>
 
@@ -455,8 +454,11 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 </span>
                 <CheckCircle2 className={`w-4 h-4 ${activeTab === 'tepat_waktu' ? 'text-white' : 'text-emerald-600'}`} />
               </div>
-              <div className="mt-2 flex items-baseline">
+              <div className="mt-2 flex items-baseline space-x-2">
                 <span className="text-2xl font-bold">{tepatWaktuCount}</span>
+                <span className={`text-[10px] ${activeTab === 'tepat_waktu' ? 'text-emerald-100' : 'text-slate-400'}`}>
+                  masuk ≤ 08:00 WIB
+                </span>
               </div>
             </button>
 
@@ -465,18 +467,21 @@ export const Dashboard: React.FC<DashboardProps> = ({
               onClick={() => setActiveTab('terlambat')}
               className={`text-left p-4 rounded-xl border transition ${
                 activeTab === 'terlambat'
-                  ? 'bg-amber-500 text-white border-amber-500 shadow-sm'
-                  : 'bg-white text-slate-800 border-slate-200 hover:border-amber-300'
+                  ? 'bg-rose-600 text-white border-rose-600 shadow-sm'
+                  : 'bg-white text-slate-800 border-slate-200 hover:border-rose-300'
               }`}
             >
               <div className="flex items-center justify-between">
-                <span className={`text-[11px] font-bold uppercase tracking-wider ${activeTab === 'terlambat' ? 'text-amber-100' : 'text-amber-700'}`}>
+                <span className={`text-[11px] font-bold uppercase tracking-wider ${activeTab === 'terlambat' ? 'text-rose-100' : 'text-rose-700'}`}>
                   Terlambat
                 </span>
-                <AlertTriangle className={`w-4 h-4 ${activeTab === 'terlambat' ? 'text-white' : 'text-amber-600'}`} />
+                <AlertTriangle className={`w-4 h-4 ${activeTab === 'terlambat' ? 'text-white' : 'text-rose-600'}`} />
               </div>
-              <div className="mt-2 flex items-baseline">
+              <div className="mt-2 flex items-baseline space-x-2">
                 <span className="text-2xl font-bold">{terlambatCount}</span>
+                <span className={`text-[10px] ${activeTab === 'terlambat' ? 'text-rose-100' : 'text-slate-400'}`}>
+                  bagian dari sudah masuk
+                </span>
               </div>
             </button>
 
@@ -485,18 +490,21 @@ export const Dashboard: React.FC<DashboardProps> = ({
               onClick={() => setActiveTab('belum_masuk')}
               className={`text-left p-4 rounded-xl border transition ${
                 activeTab === 'belum_masuk'
-                  ? 'bg-rose-600 text-white border-rose-600 shadow-sm'
-                  : 'bg-white text-slate-800 border-slate-200 hover:border-rose-300'
+                  ? 'bg-slate-700 text-white border-slate-700 shadow-sm'
+                  : 'bg-white text-slate-800 border-slate-200 hover:border-slate-300'
               }`}
             >
               <div className="flex items-center justify-between">
-                <span className={`text-[11px] font-bold uppercase tracking-wider ${activeTab === 'belum_masuk' ? 'text-rose-100' : 'text-rose-700'}`}>
+                <span className={`text-[11px] font-bold uppercase tracking-wider ${activeTab === 'belum_masuk' ? 'text-slate-200' : 'text-slate-600'}`}>
                   Belum / Tidak Masuk
                 </span>
-                <UserX className={`w-4 h-4 ${activeTab === 'belum_masuk' ? 'text-white' : 'text-rose-600'}`} />
+                <UserX className={`w-4 h-4 ${activeTab === 'belum_masuk' ? 'text-white' : 'text-slate-500'}`} />
               </div>
-              <div className="mt-2 flex items-baseline">
+              <div className="mt-2 flex items-baseline space-x-2">
                 <span className="text-2xl font-bold">{belumAbsenCount}</span>
+                <span className={`text-[10px] ${activeTab === 'belum_masuk' ? 'text-slate-200' : 'text-slate-400'}`}>
+                  belum tercatat
+                </span>
               </div>
             </button>
           </div>
@@ -505,7 +513,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
           <div className="p-5 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="text-xs font-semibold text-slate-700">
-                {activeTab === 'sudah_clock_in' && `Daftar Pegawai Sudah Clock In (${filteredClockedIn.length})`}
+                {activeTab === 'sudah_clock_in' && `Daftar Pegawai Sudah Absen Masuk (${filteredClockedIn.length})`}
                 {activeTab === 'tepat_waktu' && `Daftar Pegawai Tepat Waktu (${filteredClockedIn.length})`}
                 {activeTab === 'terlambat' && `Daftar Pegawai Terlambat (${filteredClockedIn.length})`}
                 {activeTab === 'belum_masuk' && `Daftar Pegawai Belum Masuk / Tidak Hadir (0)`}
@@ -544,66 +552,87 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 </table>
               </div>
             ) : (
-              <div className="overflow-x-auto max-h-80 overflow-y-auto rounded-xl border border-slate-200">
-                <table className="w-full text-left text-xs border-collapse">
-                  <thead className="sticky top-0 bg-slate-50 border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase">
-                    <tr>
-                      <th className="py-2.5 px-4">Nama Pegawai / Dosen</th>
-                      <th className="py-2.5 px-4">Jam Masuk</th>
-                      <th className="py-2.5 px-4">Jam Pulang</th>
-                      <th className="py-2.5 px-4">Lokasi</th>
-                      <th className="py-2.5 px-4 text-right">Status</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {filteredClockedIn.length === 0 ? (
+              <div className="space-y-2">
+                <div className="overflow-x-auto max-h-80 overflow-y-auto rounded-xl border border-slate-200">
+                  <table className="w-full table-fixed text-left text-xs border-collapse">
+                    <colgroup>
+                      <col className="w-[34%]" />
+                      <col className="w-[14%]" />
+                      <col className="w-[14%]" />
+                      <col className="w-[18%]" />
+                      <col className="w-[20%]" />
+                    </colgroup>
+                    <thead className="sticky top-0 bg-slate-50 border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase">
                       <tr>
-                        <td colSpan={5} className="py-8 text-center text-slate-400">
-                          {attendanceLoading
-                            ? 'Memuat data kehadiran...'
-                            : 'Belum ada pegawai pada kategori ini hari ini.'}
-                        </td>
+                        <th className="py-2.5 px-4 whitespace-nowrap">Nama Pegawai</th>
+                        <th className="py-2.5 px-4 whitespace-nowrap">Masuk</th>
+                        <th className="py-2.5 px-4 whitespace-nowrap">Pulang</th>
+                        <th className="py-2.5 px-4 whitespace-nowrap">Lokasi</th>
+                        <th className="py-2.5 px-4 text-right whitespace-nowrap">Status</th>
                       </tr>
-                    ) : (
-                      filteredClockedIn.map((p) => (
-                        <tr key={p.id} className="hover:bg-slate-50 transition">
-                          <td className="py-2.5 px-4">
-                            <div className="font-semibold text-slate-900">
-                              {p.nama_pegawai || `Pegawai #${p.karyawan_id}`}
-                            </div>
-                            <div className="text-[11px] text-slate-500">
-                              {p.tipe_karyawan || '-'} {p.nik ? `• NIK: ${p.nik}` : ''}
-                            </div>
-                          </td>
-                          <td className="py-2.5 px-4 font-mono font-semibold text-slate-800">
-                            {p.jam_masuk ? p.jam_masuk.slice(0, 8) : '-'}
-                          </td>
-                          <td className="py-2.5 px-4 font-mono text-slate-700">
-                            {p.jam_keluar ? (
-                              p.jam_keluar.slice(0, 8)
-                            ) : (
-                              <span className="text-slate-400 italic">Belum pulang</span>
-                            )}
-                          </td>
-                          <td className="py-2.5 px-4 text-slate-600">{p.lokasi || '-'}</td>
-                          <td className="py-2.5 px-4 text-right">
-                            {p.status === 'TERLAMBAT' ? (
-                              <span className="inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
-                                <AlertTriangle className="w-3 h-3 text-amber-600" />
-                                <span>Terlambat (+{p.keterlambatan_menit} mnt)</span>
-                              </span>
-                            ) : (
-                              <span className="inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                                <CheckCircle2 className="w-3 h-3 text-emerald-600" />
-                                <span>Tepat Waktu</span>
-                              </span>
-                            )}
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {filteredClockedIn.length === 0 ? (
+                        <tr>
+                          <td colSpan={5} className="py-10 text-center text-slate-400">
+                            {attendanceLoading
+                              ? 'Memuat data kehadiran...'
+                              : 'Belum ada pegawai pada kategori ini hari ini.'}
                           </td>
                         </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
+                      ) : (
+                        filteredClockedIn.map((p) => (
+                          <tr key={p.id} className="hover:bg-slate-50 transition">
+                            <td className="py-3 px-4 whitespace-nowrap">
+                              <div className="font-semibold text-slate-900">
+                                {p.nama_pegawai || `Pegawai #${p.karyawan_id}`}
+                              </div>
+                              <div className="text-[11px] text-slate-500">
+                                {(p.tipe_karyawan || '-').replace(/_/g, ' ')} {p.nik ? `• NIK: ${p.nik}` : ''}
+                              </div>
+                            </td>
+                            <td className="py-3 px-4 font-mono font-semibold text-slate-800 whitespace-nowrap">
+                              {p.jam_masuk ? p.jam_masuk.slice(0, 8) : '-'}
+                            </td>
+                            <td className="py-3 px-4 font-mono text-slate-700 whitespace-nowrap">
+                              {p.jam_keluar ? (
+                                p.jam_keluar.slice(0, 8)
+                              ) : (
+                                <span className="text-slate-400 italic">Belum</span>
+                              )}
+                            </td>
+                            <td className="py-3 px-4 text-slate-600 whitespace-nowrap">{p.lokasi || '-'}</td>
+                            <td className="py-3 px-4 text-right whitespace-nowrap">
+                              {p.status === 'TERLAMBAT' ? (
+                                <span className="inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
+                                  <AlertTriangle className="w-3 h-3 text-rose-600" />
+                                  <span>Terlambat (+{p.keterlambatan_menit} menit)</span>
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                  <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+                                  <span>Tepat Waktu</span>
+                                </span>
+                              )}
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+                {onNavigateToPresensi && filteredClockedIn.length > 0 && (
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      onClick={onNavigateToPresensi}
+                      className="inline-flex items-center space-x-1 text-[11px] font-semibold text-blue-600 hover:underline"
+                    >
+                      <span>Lihat semua di halaman Presensi</span>
+                      <ArrowRight className="w-3 h-3" />
+                    </button>
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -618,35 +647,24 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 <User className="w-3.5 h-3.5" />
                 <span>Portal Resmi {currentUser?.role === 'TENDIK' ? 'Tenaga Kependidikan' : 'Dosen'} UPITRA</span>
               </div>
-              <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
+              <h2 className="text-2xl sm:text-3xl font-bold tracking-normal">
                 Halo, {currentUser?.nama_lengkap || ownPresensi?.nama_pegawai || 'Dosen/Tendik UPITRA'} 👋
               </h2>
-              <p className="text-xs sm:text-sm text-blue-100 max-w-xl leading-relaxed">
+              <p className="text-xs sm:text-sm text-blue-100 max-w-2xl leading-relaxed">
                 Kelola kehadiran harian, pengajuan izin/cuti, pantau arsip Surat Keputusan (SK), serta direktori riset dan publikasi ilmiah Anda dengan mudah dalam satu pintu.
               </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-3 shrink-0 relative z-10">
-              {onNavigateToPresensi && (
-                <button
-                  type="button"
-                  onClick={onNavigateToPresensi}
-                  className="bg-emerald-500 hover:bg-emerald-600 text-white px-4 py-3 rounded-2xl text-xs font-bold shadow-md transition flex items-center space-x-2"
-                >
-                  <Clock className="w-4 h-4" />
-                  <span>Presensi & Kehadiran</span>
-                </button>
-              )}
-              {currentUser?.karyawan_id && (
-                <button
-                  type="button"
-                  onClick={openViewProfile}
-                  className="bg-white/10 hover:bg-white/20 text-white border border-white/30 px-4 py-3 rounded-2xl text-xs font-bold backdrop-blur-sm transition flex items-center space-x-2"
-                >
-                  <User className="w-4 h-4" />
-                  <span>Profil Saya</span>
-                </button>
-              )}
+            <div className="shrink-0 relative z-10 hidden md:flex items-center space-x-2 bg-white/10 border border-white/20 backdrop-blur-sm px-4 py-2.5 rounded-2xl text-xs font-semibold text-blue-50">
+              <Calendar className="w-4 h-4 text-blue-200" />
+              <span>
+                {new Date().toLocaleDateString('id-ID', {
+                  weekday: 'long',
+                  day: 'numeric',
+                  month: 'long',
+                  year: 'numeric',
+                })}
+              </span>
             </div>
           </div>
 
@@ -660,10 +678,10 @@ export const Dashboard: React.FC<DashboardProps> = ({
           )}
 
           {/* 4 Feature Cards Grid for User */}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5 items-stretch">
             {/* Card 1: Presensi & Clock In */}
-            <div className="bg-white p-6 rounded-3xl border border-slate-200/80 shadow-sm hover:border-blue-300 hover:shadow-md transition flex flex-col justify-between space-y-4">
-              <div className="space-y-3">
+            <div className="bg-white p-6 rounded-3xl border border-slate-200/80 shadow-sm hover:border-blue-300 hover:shadow-md transition flex flex-col justify-between gap-4 h-full">
+              <div className="space-y-3 flex-1 flex flex-col">
                 <div className="flex items-center justify-between">
                   <div className="w-10 h-10 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center font-bold">
                     <Clock className="w-5 h-5" />
@@ -674,11 +692,31 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 </div>
                 <div>
                   <h3 className="font-bold text-slate-900 text-base">Presensi Hari Ini</h3>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    {ownPresensi ? `Status: ${ownPresensi.status}` : 'Belum melakukan Clock In'}
-                  </p>
+                  <div className="mt-1.5">
+                    {!ownPresensi ? (
+                      <span className="inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600 border border-slate-200">
+                        <span>Belum Absen Masuk</span>
+                      </span>
+                    ) : ownPresensi.status === 'TERLAMBAT' ? (
+                      <span className="inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-700 border border-rose-200">
+                        <AlertTriangle className="w-3 h-3 text-rose-600" />
+                        <span>
+                          TERLAMBAT{ownPresensi.keterlambatan_menit ? ` (+${ownPresensi.keterlambatan_menit} menit)` : ''}
+                        </span>
+                      </span>
+                    ) : ownPresensi.status === 'HADIR' ? (
+                      <span className="inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-700 border border-emerald-200">
+                        <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+                        <span>TEPAT WAKTU</span>
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-sky-100 text-sky-700 border border-sky-200">
+                        {ownPresensi.status}
+                      </span>
+                    )}
+                  </div>
                 </div>
-                <div className="bg-slate-50 rounded-2xl p-3 border border-slate-100 text-xs text-slate-700 space-y-1">
+                <div className="bg-slate-50 rounded-2xl p-3 border border-slate-100 text-xs text-slate-700 space-y-1.5 mt-auto">
                   <div className="flex justify-between">
                     <span className="text-slate-400">Jam Masuk:</span>
                     <strong className="font-mono">{ownPresensi?.jam_masuk ? ownPresensi.jam_masuk.slice(0, 8) : '-'}</strong>
@@ -686,6 +724,12 @@ export const Dashboard: React.FC<DashboardProps> = ({
                   <div className="flex justify-between">
                     <span className="text-slate-400">Jam Pulang:</span>
                     <strong className="font-mono">{ownPresensi?.jam_keluar ? ownPresensi.jam_keluar.slice(0, 8) : 'Belum'}</strong>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-400">Lokasi:</span>
+                    <strong className="truncate max-w-[140px]" title={ownPresensi?.lokasi || '-'}>
+                      {ownPresensi?.lokasi || 'Kampus UPITRA'}
+                    </strong>
                   </div>
                 </div>
               </div>
@@ -699,17 +743,17 @@ export const Dashboard: React.FC<DashboardProps> = ({
                     className="w-full bg-blue-600 hover:bg-blue-700 text-white py-2.5 px-4 rounded-xl text-xs font-bold shadow-sm transition flex items-center justify-center space-x-1.5 disabled:opacity-50"
                   >
                     {quickActionLoading ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
-                    <span>Clock In Sekarang</span>
+                    <span>Absen Masuk</span>
                   </button>
                 ) : !ownPresensi.jam_keluar ? (
                   <button
                     type="button"
                     onClick={handleQuickClockOut}
                     disabled={quickActionLoading}
-                    className="w-full bg-amber-600 hover:bg-amber-700 text-white py-2.5 px-4 rounded-xl text-xs font-bold shadow-sm transition flex items-center justify-center space-x-1.5 disabled:opacity-50"
+                    className="w-full bg-rose-600 hover:bg-rose-700 text-white py-2.5 px-4 rounded-xl text-xs font-bold shadow-sm transition flex items-center justify-center space-x-1.5 disabled:opacity-50"
                   >
                     {quickActionLoading ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <LogOut className="w-3.5 h-3.5" />}
-                    <span>Clock Out</span>
+                    <span>Absen Keluar</span>
                   </button>
                 ) : (
                   <div className="text-center py-2 text-xs font-semibold text-emerald-700 bg-emerald-50 rounded-xl border border-emerald-200">
@@ -720,8 +764,8 @@ export const Dashboard: React.FC<DashboardProps> = ({
             </div>
 
             {/* Card 2: Pengajuan Cuti & Izin */}
-            <div className="bg-white p-6 rounded-3xl border border-slate-200/80 shadow-sm hover:border-purple-300 hover:shadow-md transition flex flex-col justify-between space-y-4">
-              <div className="space-y-3">
+            <div className="bg-white p-6 rounded-3xl border border-slate-200/80 shadow-sm hover:border-purple-300 hover:shadow-md transition flex flex-col justify-between gap-4 h-full">
+              <div className="space-y-3 flex-1 flex flex-col">
                 <div className="flex items-center justify-between">
                   <div className="w-10 h-10 rounded-2xl bg-purple-50 text-purple-600 flex items-center justify-center font-bold">
                     <Calendar className="w-5 h-5" />
@@ -736,20 +780,22 @@ export const Dashboard: React.FC<DashboardProps> = ({
                     Ajukan cuti akademik, sakit, atau izin dinas luar.
                   </p>
                 </div>
-                <div className="text-xs text-slate-600 bg-slate-50 p-3 rounded-2xl border border-slate-100 space-y-1">
-                  <div>
-                    Status: <strong className={izinStatusColor}>{izinStatusText}</strong>
+                <div className="text-xs text-slate-600 bg-slate-50 p-3 rounded-2xl border border-slate-100 space-y-1.5 mt-auto">
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-400">Status:</span>
+                    <strong className={izinStatusColor}>{izinStatusText}</strong>
                   </div>
-                  <div className="text-slate-500">
-                    Total pengajuan: <strong className="text-slate-800">{totalIzin}</strong>
-                    {totalIzin > 0 && (
-                      <span className="ml-2">
-                        <span className="text-emerald-700">{approvedIzin} disetujui</span> •{' '}
-                        <span className="text-amber-700">{pendingIzin} menunggu</span> •{' '}
-                        <span className="text-rose-700">{rejectedIzin} ditolak</span>
-                      </span>
-                    )}
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-400">Total pengajuan:</span>
+                    <strong className="text-slate-800">{totalIzin}</strong>
                   </div>
+                  {totalIzin > 0 && (
+                    <div className="text-[11px] text-slate-500 pt-1 border-t border-slate-200/70">
+                      <span className="text-emerald-700">{approvedIzin} disetujui</span> •{' '}
+                      <span className="text-amber-700">{pendingIzin} menunggu</span> •{' '}
+                      <span className="text-rose-700">{rejectedIzin} ditolak</span>
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -766,8 +812,8 @@ export const Dashboard: React.FC<DashboardProps> = ({
             </div>
 
             {/* Card 3: Profil Akademik */}
-            <div className="bg-white p-6 rounded-3xl border border-slate-200/80 shadow-sm hover:border-emerald-300 hover:shadow-md transition flex flex-col justify-between space-y-4">
-              <div className="space-y-3">
+            <div className="bg-white p-6 rounded-3xl border border-slate-200/80 shadow-sm hover:border-emerald-300 hover:shadow-md transition flex flex-col justify-between gap-4 h-full">
+              <div className="space-y-3 flex-1 flex flex-col">
                 <div className="flex items-center justify-between">
                   <div className="w-10 h-10 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold">
                     <User className="w-5 h-5" />
@@ -778,12 +824,36 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 </div>
                 <div>
                   <h3 className="font-bold text-slate-900 text-base">Profil & Akun</h3>
-                  <p className="text-xs text-slate-500 mt-0.5 truncate">
+                  <p className="text-xs text-slate-500 mt-0.5 break-all" title={currentUser?.email || '-'}>
                     {currentUser?.email || '-'}
                   </p>
                 </div>
-                <div className="text-xs text-slate-600 bg-slate-50 p-3 rounded-2xl border border-slate-100 truncate">
-                  Peran: <strong className="text-emerald-700">{currentUser?.role}</strong>
+                <div className="text-xs text-slate-600 bg-slate-50 p-3 rounded-2xl border border-slate-100 space-y-1.5 mt-auto">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-slate-400">Peran:</span>
+                    <strong className="text-emerald-700">{currentUser?.role}</strong>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-slate-400">NIDN:</span>
+                    <strong className="font-mono text-slate-800">{myNidn || '-'}</strong>
+                  </div>
+                  {(myFakultas || myProdi) && (
+                    <div
+                      className="space-y-0.5 pt-1 border-t border-slate-200/70"
+                      title={[myFakultas, myProdi].filter(Boolean).join(' • ')}
+                    >
+                      <span className="text-slate-400 block text-[11px]">Unit Kerja:</span>
+                      <strong className="text-slate-800 block leading-snug">
+                        {[myFakultas, myProdi].filter(Boolean).join(' • ')}
+                      </strong>
+                    </div>
+                  )}
+                  {myDosenProfile?.golongan && (
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-slate-400">Golongan:</span>
+                      <strong className="text-slate-800">{myDosenProfile.golongan}</strong>
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -800,8 +870,8 @@ export const Dashboard: React.FC<DashboardProps> = ({
             </div>
 
             {/* Card 4: Publikasi & Riset */}
-            <div className="bg-white p-6 rounded-3xl border border-slate-200/80 shadow-sm hover:border-amber-300 hover:shadow-md transition flex flex-col justify-between space-y-4">
-              <div className="space-y-3">
+            <div className="bg-white p-6 rounded-3xl border border-slate-200/80 shadow-sm hover:border-amber-300 hover:shadow-md transition flex flex-col justify-between gap-4 h-full">
+              <div className="space-y-3 flex-1 flex flex-col">
                 <div className="flex items-center justify-between">
                   <div className="w-10 h-10 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center font-bold">
                     <Award className="w-5 h-5" />
@@ -817,9 +887,9 @@ export const Dashboard: React.FC<DashboardProps> = ({
                   </p>
                 </div>
                 {!isAdmin && myRiset.length > 0 ? (
-                  <div className="text-xs text-slate-600 bg-slate-50 p-3 rounded-2xl border border-slate-100 space-y-1.5">
+                  <div className="text-xs text-slate-600 bg-slate-50 p-3 rounded-2xl border border-slate-100 space-y-1.5 mt-auto">
                     <div className="flex items-center justify-between">
-                      <span>Publikasi terbit</span>
+                      <span className="text-slate-400">Publikasi terbit:</span>
                       <strong className="text-slate-900">{myRiset.length}</strong>
                     </div>
                     <p className="text-slate-700 font-semibold line-clamp-2">{myRiset[0].judul}</p>
@@ -831,8 +901,18 @@ export const Dashboard: React.FC<DashboardProps> = ({
                     </div>
                   </div>
                 ) : (
-                  <div className="text-xs text-slate-600 bg-slate-50 p-3 rounded-2xl border border-slate-100">
-                    Tautan Ilmiah Dosen
+                  <div className="text-xs text-slate-600 bg-slate-50 p-3 rounded-2xl border border-slate-100 space-y-1.5 mt-auto">
+                    <div className="flex items-center justify-between">
+                      <span className="text-slate-400">Tautan aktif:</span>
+                      <strong className="text-emerald-700">{myPortalLinks.length} / 6 portal</strong>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span className="text-slate-400">Publikasi terbit:</span>
+                      <strong className="text-slate-800">{myRiset.length} judul</strong>
+                    </div>
+                    <p className="text-[11px] text-slate-500 pt-1 border-t border-slate-200/70">
+                      {myRiset.length === 0 ? 'Belum ada publikasi tercatat.' : 'Siap dikelola.'}
+                    </p>
                   </div>
                 )}
               </div>
@@ -939,9 +1019,15 @@ export const Dashboard: React.FC<DashboardProps> = ({
             <span className="text-xs text-slate-500">orang</span>
           </div>
           <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
-            <span>Dosen: <strong className="text-slate-800">{stats?.total_dosen || 0}</strong></span>
+            <span>Tetap: <strong className="text-slate-800">{stats?.total_dosen || 0}</strong></span>
             <span>•</span>
-            <span>Tendik: <strong className="text-slate-800">{stats?.total_tendik || 0}</strong></span>
+            <span>
+              {(stats?.total_tendik || 0) > 0 ? (
+                <>Tendik: <strong className="text-slate-800">{stats?.total_tendik}</strong></>
+              ) : (
+                <>DTT: <strong className="text-slate-800">{stats?.total_dosen_tidak_tetap || 0}</strong></>
+              )}
+            </span>
             <ArrowRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-blue-600 group-hover:translate-x-0.5 transition" />
           </div>
         </div>
@@ -1004,13 +1090,13 @@ export const Dashboard: React.FC<DashboardProps> = ({
               <Clock className="w-4 h-4" />
             </div>
           </div>
-          <div className="mt-3 flex items-baseline space-x-2">
-            <span className="text-2xl font-bold text-slate-900">08:00 WIB</span>
-            <span className="text-[11px] text-amber-800 font-semibold bg-amber-50 px-2 py-0.5 rounded border border-amber-200">
+          <div className="mt-3 space-y-1">
+            <div className="text-2xl font-bold text-slate-900 whitespace-nowrap">08:00 WIB</div>
+            <span className="inline-block text-[10px] text-amber-800 font-semibold bg-amber-50 px-2 py-0.5 rounded border border-amber-200">
               Target Jam Masuk
             </span>
           </div>
-          <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+          <div className="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
             <span>Pencatatan real-time kehadiran</span>
             <ArrowRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-amber-600 group-hover:translate-x-0.5 transition" />
           </div>
@@ -1024,7 +1110,9 @@ export const Dashboard: React.FC<DashboardProps> = ({
           <div className="flex items-center justify-between">
             <div>
               <h3 className="font-bold text-slate-900 text-sm">Jabatan Fungsional Dosen</h3>
-              <p className="text-xs text-slate-500">Jenjang kepangkatan akademik</p>
+              <p className="text-xs text-slate-500">
+                Dosen Tetap & Tidak Tetap ({(stats?.total_dosen || 0) + (stats?.total_dosen_tidak_tetap || 0)} orang)
+              </p>
             </div>
             <Award className="w-4 h-4 text-blue-600" />
           </div>
@@ -1034,12 +1122,17 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 ...(stats.jabatan_akademik_distribution.map((d) => d.count) || [1])
               );
               const pct = max > 0 ? Math.round((item.count / max) * 100) : 0;
-              const formattedLabel = item.label.replace(/_/g, ' ');
+              const formattedLabel =
+                item.label === 'BELUM_ADA'
+                  ? 'Belum ada jabatan'
+                  : item.label.replace(/_/g, ' ').toLowerCase();
 
               return (
                 <div key={item.label} className="space-y-1">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="font-medium text-slate-700 capitalize">{formattedLabel}</span>
+                    <span className={`font-medium text-slate-700 ${item.label === 'BELUM_ADA' ? 'italic text-slate-500' : 'capitalize'}`}>
+                      {formattedLabel}
+                    </span>
                     <span className="font-semibold text-slate-900">{item.count} orang</span>
                   </div>
                   <div className="w-full bg-slate-100 rounded-full h-2 overflow-hidden">
@@ -1058,8 +1151,8 @@ export const Dashboard: React.FC<DashboardProps> = ({
         <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs space-y-4">
           <div className="flex items-center justify-between">
             <div>
-              <h3 className="font-bold text-slate-900 text-sm">Jenjang Pendidikan Terakhir</h3>
-              <p className="text-xs text-slate-500">Ijazah S1, S2, dan S3 Dosen</p>
+              <h3 className="font-bold text-slate-900 text-sm">Riwayat Jenjang Pendidikan</h3>
+              <p className="text-xs text-slate-500">Total ijazah tercatat (1 dosen bisa &gt;1 gelar)</p>
             </div>
             <GraduationCap className="w-4 h-4 text-blue-600" />
           </div>
@@ -1081,7 +1174,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                   <div className="flex items-center justify-between text-xs">
                     <span className="font-medium text-slate-700">{item.label}</span>
                     <span className="font-semibold text-slate-900">
-                      {item.count} data <span className="text-slate-400 font-normal">({pct}%)</span>
+                      {item.count} riwayat <span className="text-slate-400 font-normal">({pct}%)</span>
                     </span>
                   </div>
                   <div className="w-full bg-slate-100 rounded-full h-2 overflow-hidden">
@@ -1097,28 +1190,46 @@ export const Dashboard: React.FC<DashboardProps> = ({
         </div>
 
         {/* Distribusi Golongan */}
-        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs space-y-4">
-          <div className="flex items-center justify-between">
-            <div>
-              <h3 className="font-bold text-slate-900 text-sm">Distribusi Golongan</h3>
-              <p className="text-xs text-slate-500">Golongan ruang kepangkatan dosen</p>
-            </div>
-            <TrendingUp className="w-4 h-4 text-blue-600" />
-          </div>
-          <div className="grid grid-cols-2 gap-2 pt-1">
-            {stats?.golongan_distribution?.map((item) => (
-              <div
-                key={item.label}
-                className="bg-slate-50 p-2.5 rounded-xl border border-slate-200 flex items-center justify-between"
-              >
-                <span className="text-xs font-medium text-slate-700">Gol. {item.label}</span>
-                <span className="text-xs font-bold text-blue-700 bg-blue-50 px-2 py-0.5 rounded border border-blue-100">
-                  {item.count}
-                </span>
+        {(() => {
+          const totalDosenAll = (stats?.total_dosen || 0) + (stats?.total_dosen_tidak_tetap || 0);
+          const totalGolonganTerisi =
+            stats?.golongan_distribution?.reduce((acc, curr) => acc + curr.count, 0) || 0;
+          const belumGolongan = Math.max(0, totalDosenAll - totalGolonganTerisi);
+          return (
+            <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs space-y-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h3 className="font-bold text-slate-900 text-sm">Distribusi Golongan</h3>
+                  <p className="text-xs text-slate-500">
+                    {totalGolonganTerisi} terdata • {belumGolongan} belum diisi
+                  </p>
+                </div>
+                <TrendingUp className="w-4 h-4 text-blue-600" />
               </div>
-            ))}
-          </div>
-        </div>
+              <div className="grid grid-cols-2 gap-2 pt-1">
+                {stats?.golongan_distribution?.map((item) => (
+                  <div
+                    key={item.label}
+                    className="bg-slate-50 p-2.5 rounded-xl border border-slate-200 flex items-center justify-between"
+                  >
+                    <span className="text-xs font-medium text-slate-700">Gol. {item.label}</span>
+                    <span className="text-xs font-bold text-blue-700 bg-blue-50 px-2 py-0.5 rounded border border-blue-100">
+                      {item.count}
+                    </span>
+                  </div>
+                ))}
+                {belumGolongan > 0 && (
+                  <div className="bg-amber-50/70 p-2.5 rounded-xl border border-amber-200 flex items-center justify-between">
+                    <span className="text-xs font-medium text-amber-800">Belum diisi</span>
+                    <span className="text-xs font-bold text-amber-800 bg-white px-2 py-0.5 rounded border border-amber-200">
+                      {belumGolongan}
+                    </span>
+                  </div>
+                )}
+              </div>
+            </div>
+          );
+        })()}
       </div>
         </div>
       )}

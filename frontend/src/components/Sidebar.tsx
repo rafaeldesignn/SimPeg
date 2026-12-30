@@ -41,6 +41,7 @@ const isDosen = currentUser?.role === 'DOSEN' || currentUser?.role === 'TENDIK';
   const menuItems: {
     id: string;
     label: string;
+    subLabel?: string;
     icon: any;
     badge: string | number | null;
     badgeColor?: string;
@@ -48,16 +49,17 @@ const isDosen = currentUser?.role === 'DOSEN' || currentUser?.role === 'TENDIK';
   }[] = [
     {
       id: 'dashboard',
-      label: 'Dashboard',
+      label: 'Beranda',
       icon: LayoutDashboard,
       badge: null,
     },
     {
       id: 'presensi',
-      label: 'Presensi (Clock In)',
+      label: 'Presensi',
+      subLabel: 'Jam masuk: 08:00 WIB',
       icon: Clock,
-      badge: '08:00 WIB',
-      badgeColor: 'bg-amber-50 text-amber-800 border-amber-200',
+      badge: null,
+      tooltip: 'Presensi (Jam masuk: 08:00 WIB)',
     },
     {
       id: 'izin',
@@ -93,15 +95,15 @@ const isDosen = currentUser?.role === 'DOSEN' || currentUser?.role === 'TENDIK';
     );
   }
 
-  // Menu umum untuk semua user
-  menuItems.push(
-    {
+  // Menu Publikasi & Riset hanya untuk Dosen/Tendik (Admin mengelola lewat Detail Pegawai)
+  if (isDosen) {
+    menuItems.push({
       id: 'riset',
       label: 'Publikasi & Riset',
       icon: BookOpen,
       badge: null,
-    },
-  );
+    });
+  }
 
   return (
     <aside
@@ -123,10 +125,7 @@ const isDosen = currentUser?.role === 'DOSEN' || currentUser?.role === 'TENDIK';
           ) : (
             <div className="p-3.5 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-950">
               <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-700">
-                Portal Dosen Mandiri
-              </div>
-              <div className="text-xs font-bold truncate mt-1 text-slate-900">
-                {currentUser?.nama_lengkap}
+                Portal {currentUser?.role === 'TENDIK' ? 'Tendik' : 'Dosen'} Mandiri
               </div>
               <button
                 onClick={onSelectMyProfile}
@@ -171,13 +170,26 @@ const isDosen = currentUser?.role === 'DOSEN' || currentUser?.role === 'TENDIK';
                         : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
                     }`}
                   >
-                    <div className={`flex items-center ${collapsed ? 'justify-center' : 'space-x-2.5'}`}>
+                    <div className={`flex items-center min-w-0 ${collapsed ? 'justify-center' : 'space-x-2.5'}`}>
                       <Icon
                         className={`${collapsed ? 'w-[18px] h-[18px]' : 'w-4 h-4'} shrink-0 ${
                           isActive ? 'text-white' : 'text-slate-400'
                         }`}
                       />
-                      {!collapsed && <span className="truncate">{item.label}</span>}
+                      {!collapsed && (
+                        <div className="min-w-0 text-left">
+                          <span className="block truncate">{item.label}</span>
+                          {item.subLabel && (
+                            <span
+                              className={`block text-[10px] font-normal truncate ${
+                                isActive ? 'text-blue-100' : 'text-slate-400'
+                              }`}
+                            >
+                              {item.subLabel}
+                            </span>
+                          )}
+                        </div>
+                      )}
                     </div>
 
                     {!collapsed && item.badge && (

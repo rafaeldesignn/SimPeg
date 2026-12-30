@@ -149,9 +149,34 @@ fn classify_status(nidn: Option<&str>, link_pddikti: Option<&str>) -> String {
 
 pub async fn list_pddikti_dosen(
     State(pool): State<PgPool>,
-    _auth: AuthUser,
+    auth: AuthUser,
     Query(params): Query<PddiktiQuery>,
 ) -> Result<impl IntoResponse, AppError> {
+    let scoped_karyawan_id: Option<i32> = if auth.is_admin() {
+        None
+    } else {
+        match auth.karyawan_id {
+            Some(id) => Some(id),
+            None => {
+                return Ok(Json(json!({
+                    "success": true,
+                    "data": {
+                        "summary": {
+                            "total_dosen": 0,
+                            "memiliki_nidn": 0,
+                            "belum_nidn": 0,
+                            "terhubung_pddikti": 0,
+                            "profil_detail_langsung": 0,
+                            "tersertifikasi": 0,
+                            "terakhir_sinkron": null
+                        },
+                        "items": []
+                    }
+                })));
+            }
+        }
+    };
+
     let search_pattern = params
         .search
         .as_deref()
@@ -205,9 +230,11 @@ pub async fn list_pddikti_dosen(
         FROM karyawan k
         LEFT JOIN dosen d ON d.karyawan_id = k.id
         WHERE k.tipe_karyawan IN ('DOSEN', 'DOSEN_TIDAK_TETAP')
+          AND ($1::int IS NULL OR k.id = $1)
         ORDER BY k.id ASC
         "#,
     )
+    .bind(scoped_karyawan_id)
     .fetch_all(&pool)
     .await?;
 
@@ -566,7 +593,7 @@ pub async fn update_pddikti_dosen(
 
 pub async fn export_neofeeder_dataset(
     State(pool): State<PgPool>,
-    _auth: AuthUser,
+    AdminUser(_admin): AdminUser,
 ) -> Result<impl IntoResponse, AppError> {
     let rows = sqlx::query(
         r#"

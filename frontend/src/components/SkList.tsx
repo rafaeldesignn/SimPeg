@@ -6,6 +6,9 @@ import {
   Trash2,
   Pencil,
   Calendar,
+  ChevronLeft,
+  ChevronRight,
+  Download,
   FileText,
   ExternalLink,
   User,
@@ -45,6 +48,8 @@ export const SkList: React.FC<SkListProps> = ({ currentUser }) => {
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState('');
   const [jenis, setJenis] = useState('');
+  const [page, setPage] = useState(1);
+  const pageSize = 10;
 
   // Karyawan list for selecting in create modal
   const [karyawanList, setKaryawanList] = useState<KaryawanSummary[]>([]);
@@ -106,7 +111,12 @@ export const SkList: React.FC<SkListProps> = ({ currentUser }) => {
   const loadSk = async () => {
     setLoading(true);
     try {
-      const data = await api.fetchSkList({ search, jenis });
+      const data = await api.fetchSkList({
+        search,
+        jenis,
+        limit: pageSize,
+        offset: (page - 1) * pageSize,
+      });
       setSkItems(data.items);
       setTotal(data.total);
     } catch (err) {
@@ -126,8 +136,12 @@ export const SkList: React.FC<SkListProps> = ({ currentUser }) => {
   };
 
   useEffect(() => {
-    loadSk();
+    setPage(1);
   }, [search, jenis]);
+
+  useEffect(() => {
+    loadSk();
+  }, [search, jenis, page]);
 
   useEffect(() => {
     loadKaryawan();
@@ -204,6 +218,21 @@ export const SkList: React.FC<SkListProps> = ({ currentUser }) => {
       setActionLoading(false);
     }
   };
+
+  const formatTanggalIndo = (dateStr?: string | null) => {
+    if (!dateStr) return '-';
+    const d = new Date(`${dateStr}T00:00:00`);
+    if (Number.isNaN(d.getTime())) return dateStr;
+    return d.toLocaleDateString('id-ID', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+    });
+  };
+
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const startItem = total === 0 ? 0 : (page - 1) * pageSize + 1;
+  const endItem = Math.min(total, page * pageSize);
 
   const formatJenisSk = (jenis?: string | null) => {
     switch (jenis) {
@@ -334,17 +363,17 @@ export const SkList: React.FC<SkListProps> = ({ currentUser }) => {
                   <th className="py-3 px-4">TMT & Tanggal Terbit</th>
                   <th className="py-3 px-4">Unit Kerja & Golongan</th>
                   <th className="py-3 px-4">Keterangan</th>
-                  {isAdmin && <th className="py-3 px-4 text-right">Aksi</th>}
+                  <th className="py-3 px-4 text-right">Dokumen / Aksi</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {skItems.map((s) => (
                   <tr key={s.id} className="hover:bg-slate-50 transition">
-                    <td className="py-3.5 px-4 font-bold text-blue-700 font-mono">
+                    <td className="py-3.5 px-4 font-bold text-blue-700 font-mono whitespace-nowrap">
                       {s.nomor_sk}
                     </td>
 
-                    <td className="py-3.5 px-4">
+                    <td className="py-3.5 px-4 whitespace-nowrap">
                       <span className="inline-block px-2.5 py-0.5 rounded text-[11px] font-semibold bg-blue-50 text-blue-700 border border-blue-200">
                         {formatJenisSk(s.jenis_sk)}
                       </span>
@@ -355,9 +384,9 @@ export const SkList: React.FC<SkListProps> = ({ currentUser }) => {
                       {s.nidn && <div className="text-[11px] text-slate-400 font-mono">NIDN: {s.nidn}</div>}
                     </td>
 
-                    <td className="py-3.5 px-4 text-slate-600">
-                      <div>TMT: <strong className="text-slate-800">{s.tanggal_awal_tmt || '-'}</strong></div>
-                      <div className="text-[11px] text-slate-400">Terbit: {s.tanggal_sk || '-'}</div>
+                    <td className="py-3.5 px-4 text-slate-600 whitespace-nowrap">
+                      <div>TMT: <strong className="text-slate-800">{formatTanggalIndo(s.tanggal_awal_tmt)}</strong></div>
+                      <div className="text-[11px] text-slate-400">Terbit: {formatTanggalIndo(s.tanggal_sk)}</div>
                     </td>
 
                     <td className="py-3.5 px-4 text-slate-600">
@@ -369,46 +398,97 @@ export const SkList: React.FC<SkListProps> = ({ currentUser }) => {
                       )}
                     </td>
 
-                    <td className="py-3.5 px-4 text-slate-500 max-w-[220px]">
-                      <div className="truncate">{s.keterangan || '-'}</div>
-                      {s.file_sk && (
-                        <a
-                          href={s.file_sk}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex items-center space-x-1 text-[11px] font-bold text-blue-600 hover:underline mt-0.5"
-                        >
-                          <FileText className="w-3 h-3" />
-                          <span>Lihat PDF SK</span>
-                          <ExternalLink className="w-3 h-3" />
-                        </a>
-                      )}
+                    <td className="py-3.5 px-4 text-slate-600 min-w-[220px] max-w-[300px]" title={s.keterangan || ''}>
+                      <div className="line-clamp-2 leading-snug">{s.keterangan || '-'}</div>
                     </td>
 
-                    {isAdmin && (
-                      <td className="py-3.5 px-4 text-right">
-                        <div className="inline-flex items-center space-x-1">
-                          <button
-                            onClick={() => openEditModal(s)}
-                            className="p-1.5 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-blue-50 border border-transparent hover:border-blue-200 transition"
-                            title="Edit Dokumen SK (Khusus Admin)"
-                          >
-                            <Pencil className="w-4 h-4" />
-                          </button>
-                          <button
-                            onClick={() => handleDelete(s.id, s.nomor_sk)}
-                            className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 border border-transparent hover:border-red-200 transition"
-                            title="Hapus Dokumen SK (Khusus Admin)"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </div>
-                      </td>
-                    )}
+                    <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                      <div className="inline-flex items-center justify-end gap-1.5">
+                        {s.file_sk ? (
+                          <>
+                            <a
+                              href={s.file_sk}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center space-x-1 px-2.5 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-[11px] font-semibold transition"
+                              title="Lihat Dokumen PDF SK"
+                            >
+                              <FileText className="w-3.5 h-3.5" />
+                              <span>Lihat</span>
+                              <ExternalLink className="w-3 h-3" />
+                            </a>
+                            <a
+                              href={s.file_sk}
+                              download
+                              className="inline-flex items-center justify-center p-1.5 rounded-lg bg-slate-50 hover:bg-slate-100 text-slate-600 border border-slate-200 transition"
+                              title="Unduh PDF SK"
+                            >
+                              <Download className="w-3.5 h-3.5" />
+                            </a>
+                          </>
+                        ) : (
+                          <span className="inline-flex items-center px-2 py-1 rounded-lg bg-slate-50 border border-slate-200 text-[10px] font-medium text-slate-400">
+                            Belum ada PDF
+                          </span>
+                        )}
+
+                        {isAdmin && (
+                          <>
+                            <button
+                              onClick={() => openEditModal(s)}
+                              className="p-1.5 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-blue-50 border border-transparent hover:border-blue-200 transition"
+                              title="Edit Dokumen SK (Khusus Admin)"
+                            >
+                              <Pencil className="w-4 h-4" />
+                            </button>
+                            <button
+                              onClick={() => handleDelete(s.id, s.nomor_sk)}
+                              className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 border border-transparent hover:border-red-200 transition"
+                              title="Hapus Dokumen SK (Khusus Admin)"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </td>
                   </tr>
                 ))}
               </tbody>
             </table>
+          </div>
+        )}
+
+        {/* Pagination / Archive Summary Footer */}
+        {!loading && total > 0 && (
+          <div className="px-4 py-3 border-t border-slate-100 bg-slate-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-500">
+            <span>
+              Menampilkan <strong className="text-slate-800">{startItem}–{endItem}</strong> dari{' '}
+              <strong className="text-slate-800">{total}</strong> dokumen SK
+            </span>
+            <div className="flex items-center space-x-2">
+              <button
+                type="button"
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                disabled={page <= 1}
+                className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 disabled:opacity-40 font-medium"
+              >
+                <ChevronLeft className="w-3.5 h-3.5" />
+                <span>Sebelumnya</span>
+              </button>
+              <span className="font-semibold text-slate-700 px-1">
+                Hal. {page} / {totalPages}
+              </span>
+              <button
+                type="button"
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                disabled={page >= totalPages}
+                className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 disabled:opacity-40 font-medium"
+              >
+                <span>Berikutnya</span>
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
           </div>
         )}
       </div>

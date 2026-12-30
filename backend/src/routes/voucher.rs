@@ -18,6 +18,7 @@ pub struct VoucherHarianQuery {
 }
 
 #[derive(Debug, Deserialize)]
+#[allow(dead_code)]
 pub struct VoucherRekapQuery {
     pub bulan: Option<u32>,
     pub tahun: Option<i32>,
