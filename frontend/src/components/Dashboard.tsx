@@ -77,8 +77,8 @@ export const Dashboard: React.FC<DashboardProps> = ({
   const [myFakultas, setMyFakultas] = useState<string | null>(null);
   const [myProdi, setMyProdi] = useState<string | null>(null);
 
-  const loadAttendanceData = async () => {
-    setAttendanceLoading(true);
+  const loadAttendanceData = async (silent = false) => {
+    if (!silent) setAttendanceLoading(true);
     try {
       const [sum, todayList] = await Promise.all([
         api.fetchPresensiSummaryToday(),
@@ -89,12 +89,46 @@ export const Dashboard: React.FC<DashboardProps> = ({
     } catch (err) {
       console.error('Gagal memuat ringkasan presensi dashboard:', err);
     } finally {
-      setAttendanceLoading(false);
+      if (!silent) setAttendanceLoading(false);
     }
   };
 
   useEffect(() => {
     loadAttendanceData();
+    let lastDateKey = new Date().toDateString();
+
+    const interval = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        loadAttendanceData(true);
+        lastDateKey = new Date().toDateString();
+      }
+    }, 15000);
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        loadAttendanceData(true);
+        lastDateKey = new Date().toDateString();
+      }
+    };
+
+    const dateCheck = setInterval(() => {
+      const nowKey = new Date().toDateString();
+      if (nowKey !== lastDateKey) {
+        lastDateKey = nowKey;
+        loadAttendanceData(true);
+      }
+    }, 30000);
+
+    const handleUpdated = () => loadAttendanceData(true);
+
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('simpeg:presensi-updated', handleUpdated);
+    return () => {
+      clearInterval(interval);
+      clearInterval(dateCheck);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('simpeg:presensi-updated', handleUpdated);
+    };
   }, [isAdmin]);
 
   // Fetch izin/cuti submissions for the personal (dosen/tendik) dashboard
@@ -395,7 +429,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
 
             <div className="flex items-center gap-2">
               <button
-                onClick={loadAttendanceData}
+                onClick={() => loadAttendanceData(false)}
                 disabled={attendanceLoading}
                 className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50 transition"
               >

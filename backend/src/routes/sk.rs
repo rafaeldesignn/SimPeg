@@ -20,12 +20,31 @@ pub struct SkQuery {
 
 pub async fn list_sk(
     State(pool): State<PgPool>,
-    _auth: AuthUser,
+    auth: AuthUser,
     Query(params): Query<SkQuery>,
 ) -> Result<impl IntoResponse, AppError> {
     let limit = params.limit.unwrap_or(100).min(500);
     let offset = params.offset.unwrap_or(0);
     let search = params.search.map(|s| format!("%{}%", s.trim().to_lowercase()));
+
+    let scoped_karyawan_id: Option<i32> = if auth.is_admin() {
+        None
+    } else {
+        match auth.karyawan_id {
+            Some(id) => Some(id),
+            None => {
+                return Ok(Json(json!({
+                    "success": true,
+                    "data": {
+                        "items": Vec::<SkWithKaryawan>::new(),
+                        "total": 0i64,
+                        "limit": limit,
+                        "offset": offset
+                    }
+                })));
+            }
+        }
+    };
 
     let rows = sqlx::query(
         r#"
@@ -67,12 +86,14 @@ pub async fn list_sk(
                 LOWER(COALESCE(k.nama_depan, '')) LIKE $1 OR
                 LOWER(COALESCE(k.nama_belakang, '')) LIKE $1)
             AND ($2::text IS NULL OR s.jenis_sk::text = $2)
+            AND ($3::int IS NULL OR COALESCE(s.karyawan_id, d.karyawan_id) = $3)
         ORDER BY s.tanggal_sk DESC NULLS LAST, s.id DESC
-        LIMIT $3 OFFSET $4
+        LIMIT $4 OFFSET $5
         "#,
     )
     .bind(search)
     .bind(params.jenis)
+    .bind(scoped_karyawan_id)
     .bind(limit)
     .bind(offset)
     .fetch_all(&pool)

@@ -4,6 +4,30 @@ import { ReferencesData } from '../types';
 import { FileUploadField } from './FileUploadField';
 import { CollapsibleSection } from './CollapsibleSection';
 
+const FAKULTAS_OPTIONS = [
+  'Fakultas Sains dan Teknologi (FST)',
+  'Fakultas Ekonomika dan Bisnis (FEB)',
+  'Fakultas Sosial dan Humaniora (FSH)',
+  'Fakultas Kesehatan (FKES)',
+  'MKDU / Mata Kuliah Umum',
+];
+
+const PRODI_OPTIONS = [
+  'S1 Informatika',
+  'S1 Sistem Informasi',
+  'S1 RPL',
+  'S1 Manajemen',
+  'S1 Akuntansi',
+  'D3 Akuntansi',
+  'D3 Manajemen Keuangan',
+  'S1 Bahasa dan Kebudayaan Inggris',
+  'D3 Bahasa Inggris',
+  'S1 Pariwisata',
+  'S1 Fisioterapi',
+  'S1 Keselamatan dan Kesehatan Kerja',
+  'MKDU (Agama / Pancasila / Kewarganegaraan / B. Indonesia)',
+];
+
 interface PegawaiFormModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -38,6 +62,8 @@ export const PegawaiFormModal: React.FC<PegawaiFormModalProps> = ({
     no_hp: '',
     email_pribadi: '',
     email_upitra: '',
+    fakultas: '',
+    prodi: '',
     no_akte_lahir: '',
     file_akte_lahir: '',
     status_keaktifan: 'AKTIF',
@@ -142,7 +168,7 @@ export const PegawaiFormModal: React.FC<PegawaiFormModalProps> = ({
               </div>
             </div>
             <div>
-              <label className="block font-bold text-slate-700 mb-1">Status Keaktifan</label>
+              <label className="block font-semibold text-slate-700 mb-1">Status Keaktifan</label>
               <select
                 value={formData.status_keaktifan}
                 onChange={(e) => setFormData({ ...formData, status_keaktifan: e.target.value })}
@@ -154,6 +180,37 @@ export const PegawaiFormModal: React.FC<PegawaiFormModalProps> = ({
                 <option value="PENSIUN">PENSIUN</option>
                 <option value="NONAKTIF">NONAKTIF</option>
               </select>
+            </div>
+            <div>
+              <label className="block font-semibold text-slate-700 mb-1">Fakultas / Unit Kerja</label>
+              <select
+                value={formData.fakultas || ''}
+                onChange={(e) => setFormData({ ...formData, fakultas: e.target.value })}
+                className="w-full p-2.5 border border-slate-200 rounded-xl bg-white font-medium"
+              >
+                <option value="">-- Pilih Fakultas / Unit --</option>
+                {FAKULTAS_OPTIONS.map((fak) => (
+                  <option key={fak} value={fak}>
+                    {fak}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block font-semibold text-slate-700 mb-1">Program Studi</label>
+              <input
+                type="text"
+                list="pegawai-prodi-options"
+                placeholder="e.g. S1 Informatika"
+                value={formData.prodi || ''}
+                onChange={(e) => setFormData({ ...formData, prodi: e.target.value })}
+                className="w-full p-2.5 border border-slate-200 rounded-xl bg-white font-medium"
+              />
+              <datalist id="pegawai-prodi-options">
+                {PRODI_OPTIONS.map((p) => (
+                  <option key={p} value={p} />
+                ))}
+              </datalist>
             </div>
           </div>
 

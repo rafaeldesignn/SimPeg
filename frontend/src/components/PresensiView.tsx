@@ -56,8 +56,8 @@ export const PresensiView: React.FC<PresensiViewProps> = ({ currentUser }) => {
   }, []);
 
   // Fetch Data
-  const loadData = async () => {
-    setLoading(true);
+  const loadData = async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const [sum, list, emp] = await Promise.all([
         api.fetchPresensiSummaryToday(),
@@ -70,7 +70,7 @@ export const PresensiView: React.FC<PresensiViewProps> = ({ currentUser }) => {
     } catch (err: any) {
       console.error('Gagal memuat data presensi:', err);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
@@ -79,6 +79,40 @@ export const PresensiView: React.FC<PresensiViewProps> = ({ currentUser }) => {
     if (currentUser?.role !== 'ADMIN' && currentUser?.karyawan_id) {
       setSelectedKaryawanId(currentUser.karyawan_id);
     }
+
+    let lastDateKey = new Date().toDateString();
+    const interval = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        loadData(true);
+        lastDateKey = new Date().toDateString();
+      }
+    }, 15000);
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        loadData(true);
+        lastDateKey = new Date().toDateString();
+      }
+    };
+
+    const dateCheck = setInterval(() => {
+      const nowKey = new Date().toDateString();
+      if (nowKey !== lastDateKey) {
+        lastDateKey = nowKey;
+        loadData(true);
+      }
+    }, 30000);
+
+    const handleUpdated = () => loadData(true);
+
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('simpeg:presensi-updated', handleUpdated);
+    return () => {
+      clearInterval(interval);
+      clearInterval(dateCheck);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('simpeg:presensi-updated', handleUpdated);
+    };
   }, [currentUser]);
 
   // Check current status against 08:00 WIB target
@@ -322,7 +356,7 @@ export const PresensiView: React.FC<PresensiViewProps> = ({ currentUser }) => {
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={loadData}
+              onClick={() => loadData(false)}
               disabled={loading}
               className="inline-flex items-center space-x-1.5 px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50 transition"
             >

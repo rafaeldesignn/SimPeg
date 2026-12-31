@@ -24,6 +24,30 @@ import { FileUploadField } from './FileUploadField';
 import { CollapsibleSection } from './CollapsibleSection';
 import { ConfirmModal } from './ConfirmModal';
 
+const FAKULTAS_OPTIONS = [
+  'Fakultas Sains dan Teknologi (FST)',
+  'Fakultas Ekonomika dan Bisnis (FEB)',
+  'Fakultas Sosial dan Humaniora (FSH)',
+  'Fakultas Kesehatan (FKES)',
+  'MKDU / Mata Kuliah Umum',
+];
+
+const PRODI_OPTIONS = [
+  'S1 Informatika',
+  'S1 Sistem Informasi',
+  'S1 RPL',
+  'S1 Manajemen',
+  'S1 Akuntansi',
+  'D3 Akuntansi',
+  'D3 Manajemen Keuangan',
+  'S1 Bahasa dan Kebudayaan Inggris',
+  'D3 Bahasa Inggris',
+  'S1 Pariwisata',
+  'S1 Fisioterapi',
+  'S1 Keselamatan dan Kesehatan Kerja',
+  'MKDU (Agama / Pancasila / Kewarganegaraan / B. Indonesia)',
+];
+
 interface PegawaiDetailProps {
   detail: KaryawanDetail;
   references: ReferencesData | null;
@@ -117,6 +141,8 @@ export const PegawaiDetail: React.FC<PegawaiDetailProps> = ({
       email_pribadi: karyawan.email_pribadi || '',
       no_hp: karyawan.no_hp || '',
       email_upitra: karyawan.email_upitra || '',
+      fakultas: karyawan.fakultas || '',
+      prodi: karyawan.prodi || '',
     });
     setEditBiodataOpen(true);
   };
@@ -139,6 +165,8 @@ export const PegawaiDetail: React.FC<PegawaiDetailProps> = ({
         'kode_pos',
         'email_pribadi',
         'no_hp',
+        'fakultas',
+        'prodi',
       ];
       for (const k of keys) {
         const val = typeof biodataForm[k] === 'string' ? biodataForm[k].trim() : '';
@@ -496,6 +524,19 @@ export const PegawaiDetail: React.FC<PegawaiDetailProps> = ({
               <div>
                 <span className="text-slate-400 block">Nomor WhatsApp / HP</span>
                 <span className="font-semibold text-slate-800">{karyawan.no_hp || '-'}</span>
+              </div>
+              <div className="pt-3 border-t border-slate-100 space-y-2.5">
+                <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">
+                  Unit Kerja Akademik
+                </span>
+                <div>
+                  <span className="text-slate-400 block">Fakultas / Unit Kerja</span>
+                  <span className="font-semibold text-slate-800">{karyawan.fakultas || '-'}</span>
+                </div>
+                <div>
+                  <span className="text-slate-400 block">Program Studi</span>
+                  <span className="font-semibold text-slate-800">{karyawan.prodi || '-'}</span>
+                </div>
               </div>
             </div>
           </div>
@@ -1899,6 +1940,44 @@ export const PegawaiDetail: React.FC<PegawaiDetailProps> = ({
                     onChange={(e) => setBiodataForm({ ...biodataForm, no_hp: e.target.value })}
                     className="w-full p-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-500"
                   />
+                </div>
+              </div>
+
+              <div className="space-y-3 pt-3 border-t border-slate-100">
+                <h4 className="font-bold text-slate-800 text-[11px] uppercase tracking-wider">Unit Kerja Akademik</h4>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Fakultas / Unit Kerja</label>
+                  <select
+                    value={biodataForm.fakultas || ''}
+                    onChange={(e) => setBiodataForm({ ...biodataForm, fakultas: e.target.value })}
+                    className="w-full p-2 border border-slate-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-brand-500"
+                  >
+                    <option value="">-- Pilih Fakultas / Unit --</option>
+                    {biodataForm.fakultas && !FAKULTAS_OPTIONS.includes(biodataForm.fakultas) && (
+                      <option value={biodataForm.fakultas}>{biodataForm.fakultas}</option>
+                    )}
+                    {FAKULTAS_OPTIONS.map((fak) => (
+                      <option key={fak} value={fak}>
+                        {fak}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Program Studi</label>
+                  <input
+                    type="text"
+                    list="detail-prodi-options"
+                    placeholder="e.g. S1 Informatika"
+                    value={biodataForm.prodi || ''}
+                    onChange={(e) => setBiodataForm({ ...biodataForm, prodi: e.target.value })}
+                    className="w-full p-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-500"
+                  />
+                  <datalist id="detail-prodi-options">
+                    {PRODI_OPTIONS.map((p) => (
+                      <option key={p} value={p} />
+                    ))}
+                  </datalist>
                 </div>
               </div>
 

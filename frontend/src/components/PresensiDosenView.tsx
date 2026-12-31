@@ -34,9 +34,9 @@ export const PresensiDosenView: React.FC<PresensiDosenViewProps> = ({ currentUse
     return () => clearInterval(timer);
   }, []);
 
-  const loadMyPresensi = async () => {
+  const loadMyPresensi = async (silent = false) => {
     if (!currentUser.karyawan_id) return;
-    setLoading(true);
+    if (!silent) setLoading(true);
     try {
       const [todayList, myHistory] = await Promise.all([
         api.fetchPresensiToday(),
@@ -47,17 +47,49 @@ export const PresensiDosenView: React.FC<PresensiDosenViewProps> = ({ currentUse
       setHistory(Array.isArray(myHistory) ? myHistory : []);
     } catch (err: any) {
       console.error('Gagal memuat presensi pribadi:', err);
-      setFeedbackMsg({
-        type: 'error',
-        text: err?.message || 'Gagal memuat riwayat presensi Anda.',
-      });
+      if (!silent) {
+        setFeedbackMsg({
+          type: 'error',
+          text: err?.message || 'Gagal memuat riwayat presensi Anda.',
+        });
+      }
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
   useEffect(() => {
     loadMyPresensi();
+    let lastDateKey = new Date().toDateString();
+
+    const interval = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        loadMyPresensi(true);
+        lastDateKey = new Date().toDateString();
+      }
+    }, 15000);
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        loadMyPresensi(true);
+        lastDateKey = new Date().toDateString();
+      }
+    };
+
+    const dateCheck = setInterval(() => {
+      const nowKey = new Date().toDateString();
+      if (nowKey !== lastDateKey) {
+        lastDateKey = nowKey;
+        loadMyPresensi(true);
+      }
+    }, 30000);
+
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      clearInterval(interval);
+      clearInterval(dateCheck);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
   }, [currentUser.karyawan_id]);
 
   const currentHours = currentTime.getHours();
@@ -427,7 +459,7 @@ export const PresensiDosenView: React.FC<PresensiDosenViewProps> = ({ currentUse
               </select>
               <button
                 type="button"
-                onClick={loadMyPresensi}
+                onClick={() => loadMyPresensi(false)}
                 disabled={loading}
                 className="p-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 transition"
                 title="Segarkan Riwayat"
